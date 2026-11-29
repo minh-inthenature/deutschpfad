@@ -7,6 +7,27 @@
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --paper-bg: #faf9f6;
+    --sv-header-bg: #ffffff;
+    --sv-header-border: #e7e5e4;
+    --sv-header-text: #020617;
+    --sv-inline-code-bg: #eef2ff;
+    --sv-inline-code-border: #c7d2fe;
+    --sv-inline-code-text: #1e3a8a;
+    --sv-card-bg: #ffffff;
+    --sv-card-border: #e7e5e4;
+    --sv-inset-bg: #f5f5f4;
+    --sv-inset-border: #e7e5e4;
+    --sv-text-main: #020617;
+    --sv-text-muted: #57534e;
+    --sv-text-accent: #1e40af;
+    --sv-primary-bg: #020617;
+    --sv-primary-border: #020617;
+    --sv-primary-text: #ffffff;
+    --sv-cta-soft-bg: #eff6ff;
+    --sv-cta-soft-border: #bfdbfe;
+    --sv-cta-soft-text: #1e40af;
+    --sv-divider: #e7e5e4;
+    --sv-spotlight-bg: #eff6ff;
   }
 
   html,
@@ -116,6 +137,51 @@
 }
 
 /* ==================== THEME MODE 2: SPIDER-VERSE DARK (MILES MORALES PITCH-BLACK & DEEP CRIMSON) ==================== */
+html[data-theme="spiderverse"] {
+  --paper-bg: #050505;
+  --sv-header-bg: #111113;
+  --sv-header-border: #2e0b0e;
+  --sv-header-text: #f5f5f5;
+  --sv-inline-code-bg: #231013;
+  --sv-inline-code-border: #5c1921;
+  --sv-inline-code-text: #fca5a5;
+  --sv-card-bg: #111113;
+  --sv-card-border: #2e0b0e;
+  --sv-inset-bg: #18181b;
+  --sv-inset-border: #27272a;
+  --sv-text-main: #f5f5f5;
+  --sv-text-muted: #a1a1aa;
+  --sv-text-accent: #f87171;
+  --sv-primary-bg: #9e141e;
+  --sv-primary-border: #c81d25;
+  --sv-primary-text: #ffffff;
+  --sv-cta-soft-bg: #1c1215;
+  --sv-cta-soft-border: #4c1118;
+  --sv-cta-soft-text: #fca5a5;
+  --sv-divider: #27272a;
+  --sv-spotlight-bg: #231013;
+}
+
+.sv-lesson-header {
+  background-color: var(--sv-header-bg);
+  border-bottom: 1px solid var(--sv-header-border);
+  color: var(--sv-header-text);
+}
+
+.sv-lesson-title {
+  color: var(--sv-header-text);
+}
+
+.sv-inline-code {
+  background-color: var(--sv-inline-code-bg);
+  border: 1px solid var(--sv-inline-code-border);
+  color: var(--sv-inline-code-text);
+}
+
+html[data-theme="spiderverse"] .sv-lesson-header {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
 html[data-theme="spiderverse"] body,
 html[data-theme="spiderverse"] #root,
 html[data-theme="spiderverse"] .bg-paper,
@@ -188,9 +254,9 @@ html[data-theme="spiderverse"] .sv-md-table tbody td em {
 }
 html[data-theme="spiderverse"] .sv-md-table code,
 html[data-theme="spiderverse"] .sv-md-table-wrap code {
-  background-color: #111113 !important;
-  border: 1px solid #27272a !important;
-  color: #f5f5f5 !important;
+  background-color: var(--sv-inline-code-bg) !important;
+  border: 1px solid var(--sv-inline-code-border) !important;
+  color: var(--sv-inline-code-text) !important;
 }
 
 /* Lightweight 160ms GPU-accelerated tab view transition */
@@ -465,6 +531,295 @@ html[data-theme="spiderverse"] button,
 html[data-theme="spiderverse"] .rounded-3xl {
   transition-timing-function: steps(5, end) !important;
 }
+
+/* ==================== GRAMMAR BOOK & INTERACTIVE DECLENSION LAB ==================== */
+.sv-surface-card {
+  background-color: var(--sv-card-bg);
+  border: 1px solid var(--sv-card-border);
+  color: var(--sv-text-main);
+}
+
+.sv-surface-inset {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-inset-border);
+}
+
+.sv-text-main {
+  color: var(--sv-text-main);
+}
+
+.sv-text-muted {
+  color: var(--sv-text-muted);
+}
+
+.sv-text-accent {
+  color: var(--sv-text-accent);
+}
+
+.sv-divider-top {
+  border-top: 1px solid var(--sv-divider);
+}
+
+.sv-divider-inner > :not(:first-child) {
+  border-top: 1px solid var(--sv-divider);
+}
+
+.sv-pill-btn {
+  background-color: var(--sv-card-bg);
+  border: 1px solid var(--sv-card-border);
+  color: var(--sv-text-main);
+}
+
+.sv-primary-cta {
+  background-color: var(--sv-primary-bg);
+  border: 1px solid var(--sv-primary-border);
+  color: var(--sv-primary-text);
+}
+
+.sv-ref-cta {
+  background-color: var(--sv-cta-soft-bg);
+  border: 1px solid var(--sv-cta-soft-border);
+  color: var(--sv-cta-soft-text);
+}
+
+.sv-continue-card {
+  background-color: var(--sv-cta-soft-bg);
+  border: 1px solid var(--sv-cta-soft-border);
+}
+
+.sv-chapter-badge {
+  background-color: var(--sv-cta-soft-bg);
+  border: 1px solid var(--sv-cta-soft-border);
+  color: var(--sv-cta-soft-text);
+}
+
+.sv-chapter-progress {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-inset-border);
+  color: var(--sv-text-muted);
+}
+
+.sv-chapter-progress[data-complete="true"] {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+html[data-theme="spiderverse"] .sv-chapter-progress[data-complete="true"] {
+  background-color: #0f241d;
+  border-color: #1b4d3e;
+  color: #6ee7b7;
+}
+
+.sv-read-dot {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-inset-border);
+  color: var(--sv-text-muted);
+}
+
+.sv-read-dot[data-read="true"] {
+  background-color: #059669;
+  border-color: #047857;
+  color: #ffffff;
+}
+
+.sv-subchapter-row:hover {
+  background-color: var(--sv-inset-bg);
+}
+
+.sv-mark-read-btn {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-card-border);
+  color: var(--sv-text-main);
+}
+
+.sv-mark-read-btn[data-read="true"] {
+  background-color: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+html[data-theme="spiderverse"] .sv-mark-read-btn[data-read="true"] {
+  background-color: #0f241d;
+  border-color: #1b4d3e;
+  color: #6ee7b7;
+}
+
+.sv-test-toggle {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-card-border);
+  color: var(--sv-text-main);
+}
+
+.sv-test-toggle[data-active="true"] {
+  background-color: var(--sv-primary-bg);
+  border-color: var(--sv-primary-border);
+  color: var(--sv-primary-text);
+}
+
+.sv-case-filter-pill {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-inset-border);
+  color: var(--sv-text-muted);
+}
+
+.sv-case-filter-pill[data-active="true"] {
+  background-color: var(--sv-primary-bg);
+  border-color: var(--sv-primary-border);
+  color: var(--sv-primary-text);
+}
+
+/* Case color tokens: Light mode & Spider-Verse Dark mode */
+.sv-case-nom {
+  background-color: #eff6ff !important;
+  border: 1px solid #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+.sv-case-akk {
+  background-color: #fef2f2 !important;
+  border: 1px solid #fecaca !important;
+  color: #b91c1c !important;
+}
+.sv-case-dat {
+  background-color: #ecfdf5 !important;
+  border: 1px solid #a7f3d0 !important;
+  color: #047857 !important;
+}
+.sv-case-gen {
+  background-color: #fffbeb !important;
+  border: 1px solid #fde68a !important;
+  color: #b45309 !important;
+}
+
+html[data-theme="spiderverse"] .sv-case-nom {
+  background-color: #141d2e !important;
+  border-color: #1e3a5f !important;
+  color: #93c5fd !important;
+}
+html[data-theme="spiderverse"] .sv-case-akk {
+  background-color: #2b1115 !important;
+  border-color: #5c1921 !important;
+  color: #fca5a5 !important;
+}
+html[data-theme="spiderverse"] .sv-case-dat {
+  background-color: #0f241d !important;
+  border-color: #1b4d3e !important;
+  color: #6ee7b7 !important;
+}
+html[data-theme="spiderverse"] .sv-case-gen {
+  background-color: #261f0e !important;
+  border-color: #52431e !important;
+  color: #fcd34d !important;
+}
+
+.sv-md-table tbody tr.sv-md-row.sv-row-spotlight,
+html[data-theme="spiderverse"] .sv-md-table tbody tr.sv-md-row.sv-row-spotlight {
+  background-color: var(--sv-spotlight-bg) !important;
+}
+
+.sv-mask-cell {
+  background-color: var(--sv-inset-bg);
+  border: 1px dashed var(--sv-text-accent);
+  color: var(--sv-text-accent);
+}
+
+.sv-mask-cell[data-revealed="true"] {
+  background-color: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+}
+
+html[data-theme="spiderverse"] .sv-mask-cell[data-revealed="true"] {
+  background-color: #0f241d;
+  border: 1px solid #1b4d3e;
+  color: #6ee7b7;
+}
+
+.sv-callout {
+  background-color: var(--sv-cta-soft-bg);
+  border: 1px solid var(--sv-cta-soft-border);
+  border-left: 4px solid var(--sv-text-accent);
+  color: var(--sv-text-main);
+}
+
+.sv-callout[data-tone="warning"] {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  border-left-color: #d97706;
+  color: #78350f;
+}
+
+html[data-theme="spiderverse"] .sv-callout[data-tone="warning"] {
+  background-color: #261a0e;
+  border-color: #52391e;
+  border-left-color: #f59e0b;
+  color: #fde68a;
+}
+
+.sv-progress-fill {
+  background-color: var(--sv-primary-bg);
+}
+
+.sv-quiz-opt {
+  background-color: var(--sv-card-bg);
+  border: 1px solid var(--sv-card-border);
+  color: var(--sv-text-main);
+}
+
+.sv-quiz-opt[data-state="selected"] {
+  background-color: var(--sv-cta-soft-bg);
+  border-color: var(--sv-text-accent);
+  color: var(--sv-cta-soft-text);
+}
+
+.sv-quiz-opt[data-state="correct"] {
+  background-color: #ecfdf5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+.sv-quiz-opt[data-state="wrong"] {
+  background-color: #fef2f2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
+html[data-theme="spiderverse"] .sv-quiz-opt[data-state="correct"] {
+  background-color: #0f241d;
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+
+html[data-theme="spiderverse"] .sv-quiz-opt[data-state="wrong"] {
+  background-color: #2b1115;
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.sv-quiz-feedback[data-correct="true"] {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.sv-quiz-feedback[data-correct="false"] {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+html[data-theme="spiderverse"] .sv-quiz-feedback[data-correct="true"] {
+  background-color: #0f241d;
+  border-color: #1b4d3e;
+  color: #6ee7b7;
+}
+
+html[data-theme="spiderverse"] .sv-quiz-feedback[data-correct="false"] {
+  background-color: #2b1115;
+  border-color: #5c1921;
+  color: #fca5a5;
+}
+
 
 
 

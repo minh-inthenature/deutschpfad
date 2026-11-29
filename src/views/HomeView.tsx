@@ -159,9 +159,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     }
 
+    let chainOpen = true;
+    const sequentiallyUnlocked = mList.filter((m) => {
+      const open = chainOpen;
+      chainOpen = chainOpen && m.bestScore >= 80;
+      return open;
+    });
     const nextMilestone =
-      mList.find((m) => m.isUnlocked && !m.completed) ??
-      mList.find((m) => m.isUnlocked) ??
+      sequentiallyUnlocked.find((m) => !m.completed) ??
+      sequentiallyUnlocked[0] ??
       mList[0];
 
     // Top Missed Word (highest errorCount among active mistakes)

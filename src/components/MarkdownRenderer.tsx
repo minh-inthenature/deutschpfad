@@ -4,49 +4,132 @@ interface MarkdownRendererProps {
   markdown: string;
 }
 
-function renderInline(text: string): React.ReactNode[] {
+function findClosingSingleStar(text: string, fromIndex: number): number {
+  let i = fromIndex;
+  while (i < text.length) {
+    if (text[i] === '`') {
+      const codeEnd = text.indexOf('`', i + 1);
+      if (codeEnd !== -1) {
+        i = codeEnd + 1;
+        continue;
+      }
+    }
+    if (text.startsWith('**', i)) {
+      const boldEnd = text.indexOf('**', i + 2);
+      if (boldEnd !== -1) {
+        i = boldEnd + 2;
+        continue;
+      }
+    }
+    if (text[i] === '*') {
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function renderCodeInner(text: string): React.ReactNode {
+  if (!text.includes('**')) return text;
+  const parts: React.ReactNode[] = [];
+  let pos = 0;
+  let k = 0;
+  while (pos < text.length) {
+    const start = text.indexOf('**', pos);
+    if (start === -1) {
+      parts.push(text.slice(pos));
+      break;
+    }
+    const end = text.indexOf('**', start + 2);
+    if (end === -1) {
+      parts.push(text.slice(pos));
+      break;
+    }
+    if (start > pos) parts.push(text.slice(pos, start));
+    parts.push(
+      <strong key={k++} className="font-extrabold">
+        {text.slice(start + 2, end)}
+      </strong>,
+    );
+    pos = end + 2;
+  }
+  return parts;
+}
+
+export function renderInline(text: string): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+  let pos = 0;
   let key = 0;
+  let plainBuffer = '';
 
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      tokens.push(text.slice(lastIndex, match.index));
+  const flushPlain = () => {
+    if (plainBuffer) {
+      tokens.push(plainBuffer);
+      plainBuffer = '';
     }
-    const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
-      tokens.push(
-        <strong key={key++} className="font-bold text-slate-950">
-          {token.slice(2, -2)}
-        </strong>,
-      );
-    } else if (token.startsWith('`') && token.endsWith('`')) {
-      tokens.push(
-        <code
-          key={key++}
-          className="rounded border border-stone-200 bg-stone-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-blue-800"
-        >
-          {token.slice(1, -1)}
-        </code>,
-      );
-    } else if (token.startsWith('*') && token.endsWith('*')) {
-      tokens.push(
-        <em key={key++} className="italic text-slate-700">
-          {token.slice(1, -1)}
-        </em>,
-      );
+  };
+
+  while (pos < text.length) {
+    const ch = text[pos];
+
+    if (ch === '`') {
+      const end = text.indexOf('`', pos + 1);
+      if (end !== -1) {
+        flushPlain();
+        const inner = text.slice(pos + 1, end);
+        tokens.push(
+          <code
+            key={key++}
+            className={`sv-inline-code inline rounded-md px-1.5 py-0.5 font-sans text-[0.86em] font-semibold leading-tight ${
+              inner.length <= 16 ? 'whitespace-nowrap' : ''
+            }`}
+          >
+            {renderCodeInner(inner)}
+          </code>,
+        );
+        pos = end + 1;
+        continue;
+      }
+    } else if (text.startsWith('**', pos)) {
+      const end = text.indexOf('**', pos + 2);
+      if (end !== -1) {
+        flushPlain();
+        const inner = text.slice(pos + 2, end);
+        tokens.push(
+          <strong key={key++} className="font-bold text-slate-950">
+            {renderInline(inner)}
+          </strong>,
+        );
+        pos = end + 2;
+        continue;
+      }
+    } else if (ch === '*') {
+      const end = findClosingSingleStar(text, pos + 1);
+      if (end !== -1) {
+        flushPlain();
+        const inner = text.slice(pos + 1, end);
+        tokens.push(
+          <em key={key++} className="italic text-slate-700">
+            {renderInline(inner)}
+          </em>,
+        );
+        pos = end + 1;
+        continue;
+      }
     }
-    lastIndex = pattern.lastIndex;
+
+    plainBuffer += ch;
+    pos += 1;
   }
 
-  if (lastIndex < text.length) {
-    tokens.push(text.slice(lastIndex));
-  }
-
+  flushPlain();
   return tokens;
 }
+
+export const InlineRichText: React.FC<{ text: string; className?: string }> = ({
+  text,
+  className,
+}) => <span className={className}>{renderInline(text)}</span>;
 
 function parseTableRow(line: string): string[] {
   return line

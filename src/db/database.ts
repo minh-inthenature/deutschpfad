@@ -187,6 +187,15 @@ export interface ListeningLesson {
   createdAt: number;
 }
 
+export interface GrammarBookProgress {
+  subChapterId: string;
+  chapterId: string;
+  isRead: boolean;
+  bestScore: number;
+  lastOpenedAt: number;
+  readAt?: number;
+}
+
 export class DeutschPfadDB extends Dexie {
   vocab!: EntityTable<VocabItem, 'id'>;
   milestones!: EntityTable<Milestone, 'id'>;
@@ -196,6 +205,7 @@ export class DeutschPfadDB extends Dexie {
   dictionaryCache!: EntityTable<DictionaryEntry, 'id'>;
   recentLookups!: EntityTable<RecentLookup, 'id'>;
   listeningLessons!: EntityTable<ListeningLesson, 'id'>;
+  grammarBookProgress!: EntityTable<GrammarBookProgress, 'subChapterId'>;
 
   constructor() {
     super('DeutschPfadDB');
@@ -273,6 +283,18 @@ export class DeutschPfadDB extends Dexie {
       dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
       recentLookups: '++id, &dictId, lookedUpAt',
       listeningLessons: '++id, &cacheKey, level, createdAt',
+    });
+
+    this.version(8).stores({
+      vocab: '++id, german, level, topic, partOfSpeech, status, nextReviewAt',
+      milestones: '++id, &code, level, orderIndex, isUnlocked, completed',
+      studyLogs: '&date',
+      mistakeLogs: '++id, vocabId, mistakeType, status, updatedAt',
+      dictionary: '++id, german, partOfSpeech, level, isFavorite, *searchAliases',
+      dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
+      recentLookups: '++id, &dictId, lookedUpAt',
+      listeningLessons: '++id, &cacheKey, level, createdAt',
+      grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
     });
   }
 }
@@ -594,4 +616,78 @@ export function computeSm2Update(
     nextReviewAt: now + intervalDays * DAY_MS,
     status,
   };
+}
+
+export async function markBookSubChapterOpened(
+  subChapterId: string,
+  chapterId: string,
+): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.grammarBookProgress, async () => {
+    const existing = await db.grammarBookProgress.get(subChapterId);
+    if (existing) {
+      await db.grammarBookProgress.update(subChapterId, { lastOpenedAt: now });
+    } else {
+      await db.grammarBookProgress.add({
+        subChapterId,
+        chapterId,
+        isRead: false,
+        bestScore: 0,
+        lastOpenedAt: now,
+      });
+    }
+  });
+}
+
+export async function toggleBookSubChapterRead(
+  subChapterId: string,
+  chapterId: string,
+  isRead: boolean,
+): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.grammarBookProgress, async () => {
+    const existing = await db.grammarBookProgress.get(subChapterId);
+    if (existing) {
+      await db.grammarBookProgress.update(subChapterId, {
+        isRead,
+        lastOpenedAt: now,
+        readAt: isRead ? now : existing.readAt,
+      });
+    } else {
+      await db.grammarBookProgress.add({
+        subChapterId,
+        chapterId,
+        isRead,
+        bestScore: 0,
+        lastOpenedAt: now,
+        readAt: isRead ? now : undefined,
+      });
+    }
+  });
+}
+
+export async function recordBookQuizResult(
+  subChapterId: string,
+  chapterId: string,
+  score: number,
+): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.grammarBookProgress, async () => {
+    const existing = await db.grammarBookProgress.get(subChapterId);
+    if (existing) {
+      await db.grammarBookProgress.update(subChapterId, {
+        bestScore: Math.max(existing.bestScore, score),
+        lastOpenedAt: now,
+      });
+    } else {
+      await db.grammarBookProgress.add({
+        subChapterId,
+        chapterId,
+        isRead: score >= 80,
+        bestScore: score,
+        lastOpenedAt: now,
+        readAt: score >= 80 ? now : undefined,
+      });
+    }
+  });
 }

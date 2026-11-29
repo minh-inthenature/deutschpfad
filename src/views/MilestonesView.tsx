@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Lock,
@@ -11,6 +12,8 @@ import {
   XCircle,
   BookMarked,
   ArrowLeft,
+  GitBranch,
+  Library,
 } from 'lucide-react';
 import {
   db,
@@ -20,6 +23,8 @@ import {
   type MilestoneQuestion,
 } from '../db/database';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
+import { GrammarBookView } from '../components/GrammarBookView';
+import { ALL_BOOK_SUBCHAPTERS } from '../data/grammarBook';
 import { getLevelStyle } from '../utils/german';
 
 interface MilestonesViewProps {
@@ -44,31 +49,56 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
   onOpenReference,
 }) => {
   const milestones = useLiveQuery(() => db.milestones.orderBy('orderIndex').toArray(), []);
+  const bookProgress = useLiveQuery(() => db.grammarBookProgress.toArray(), []);
+  const [grammarMode, setGrammarMode] = useState<'path' | 'book'>('path');
   const [selectedCode, setSelectedCode] = useState<string | null>(initialMilestoneCode);
 
   useEffect(() => {
     if (initialMilestoneCode) {
+      setGrammarMode('path');
       setSelectedCode(initialMilestoneCode);
       onClearInitialMilestone();
     }
   }, [initialMilestoneCode, onClearInitialMilestone]);
 
-  const selectedMilestone = useMemo(
-    () => (milestones ?? []).find((m) => m.code === selectedCode) ?? null,
-    [milestones, selectedCode],
+  const orderedMilestones = useMemo(
+    () => [...(milestones ?? [])].sort((a, b) => a.orderIndex - b.orderIndex),
+    [milestones],
   );
 
-  const completedCount = (milestones ?? []).filter((m) => m.completed).length;
+  // Strict global sequential unlock across A0 -> A1 -> A2 -> B1:
+  // each node unlocks only when the immediately preceding node has bestScore >= 80%.
+  const unlockedCodeSet = useMemo(() => {
+    const unlocked = new Set<string>();
+    let chainOpen = true;
+    for (const m of orderedMilestones) {
+      if (chainOpen) {
+        unlocked.add(m.code);
+      }
+      chainOpen = chainOpen && m.bestScore >= PASS_THRESHOLD;
+    }
+    return unlocked;
+  }, [orderedMilestones]);
+
+  const selectedMilestone = useMemo(() => {
+    if (!selectedCode || !unlockedCodeSet.has(selectedCode)) return null;
+    return orderedMilestones.find((m) => m.code === selectedCode) ?? null;
+  }, [orderedMilestones, selectedCode, unlockedCodeSet]);
+
+  const completedCount = orderedMilestones.filter((m) => m.completed).length;
+  const bookReadCount = (bookProgress ?? []).filter((p) => p.isRead).length;
 
   return (
-    <div className="space-y-5 px-4 pt-4 pb-6">
+    <div className="space-y-4 px-4 pt-4 pb-6">
       <header className="flex items-start justify-between gap-2">
         <div>
           <h1 className="font-editorial text-2xl font-bold tracking-tight text-slate-950">
             Grammar
           </h1>
           <p className="text-xs text-stone-500">
-            Score ≥{PASS_THRESHOLD}% on a Mastery Test to unlock the next node
+            {grammarMode === 'path'
+              ? `Score ≥${PASS_THRESHOLD}% on a Mastery Test to unlock the next node`
+              : 'Open-access grammar book & interactive declension lab'}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -80,14 +110,58 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
             <BookMarked className="h-3.5 w-3.5" />
             Reference
           </button>
-          <span className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs font-extrabold text-slate-900">
-            {completedCount}/{milestones?.length ?? 21}
+          <span className="sv-pill-btn rounded-full px-2.5 py-1 text-xs font-extrabold">
+            {grammarMode === 'path'
+              ? `${completedCount}/${milestones?.length ?? 21}`
+              : `${bookReadCount}/${ALL_BOOK_SUBCHAPTERS.length}`}
           </span>
         </div>
       </header>
 
-      {/* Vertical A1 → A2 → B1 Skill Tree */}
-      <div className="space-y-6">
+      {/* Top Mode Switcher: Skill Path | Grammar Book */}
+      <div
+        className="sv-drill-track grid grid-cols-2 gap-1 rounded-2xl border border-stone-200 bg-stone-100 p-1"
+        role="tablist"
+        aria-label="Grammar learning mode"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={grammarMode === 'path'}
+          data-active={grammarMode === 'path' ? 'true' : 'false'}
+          onClick={() => setGrammarMode('path')}
+          className={`sv-drill-tab flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+            grammarMode === 'path'
+              ? 'bg-white text-slate-950 shadow-xs'
+              : 'text-stone-600'
+          }`}
+        >
+          <GitBranch className="h-3.5 w-3.5" />
+          Skill Path
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={grammarMode === 'book'}
+          data-active={grammarMode === 'book' ? 'true' : 'false'}
+          onClick={() => setGrammarMode('book')}
+          className={`sv-drill-tab flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+            grammarMode === 'book'
+              ? 'bg-white text-slate-950 shadow-xs'
+              : 'text-stone-600'
+          }`}
+        >
+          <Library className="h-3.5 w-3.5" />
+          Grammar Book
+        </button>
+      </div>
+
+      {grammarMode === 'book' ? (
+        <GrammarBookView onOpenReference={onOpenReference} />
+      ) : (
+        <>
+          {/* Vertical A0 → A1 → A2 → B1 Skill Tree */}
+          <div className="space-y-6">
         {LEVEL_META.map(({ level, label, subtitle }) => {
           const group = (milestones ?? []).filter((m) => m.level === level);
           return (
@@ -110,21 +184,22 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
 
                 <div className="space-y-3">
                   {group.map((m) => {
+                    const nodeUnlocked = unlockedCodeSet.has(m.code);
                     const nodeDot = m.completed
                       ? 'border-emerald-700 bg-emerald-600 text-white'
-                      : m.isUnlocked
+                      : nodeUnlocked
                         ? 'border-blue-700 bg-blue-700 text-white ring-4 ring-blue-100'
                         : 'border-stone-300 bg-stone-200 text-stone-400';
 
                     return (
-                      <div key={m.code} className="relative" data-locked={!m.isUnlocked ? 'true' : 'false'}>
+                      <div key={m.code} className="relative" data-locked={!nodeUnlocked ? 'true' : 'false'}>
                         {/* Node Circle on the Vertical Rail */}
                         <span
                           className={`sv-milestone-dot absolute top-1/2 -left-6 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border-2 ${nodeDot}`}
                         >
                           {m.completed ? (
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                          ) : m.isUnlocked ? (
+                          ) : nodeUnlocked ? (
                             <Play className="h-2.5 w-2.5 fill-current" />
                           ) : (
                             <Lock className="h-3 w-3" />
@@ -133,10 +208,10 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
 
                         <button
                           type="button"
-                          disabled={!m.isUnlocked}
-                          onClick={() => setSelectedCode(m.code)}
+                          disabled={!nodeUnlocked}
+                          onClick={() => nodeUnlocked && setSelectedCode(m.code)}
                           className={`sv-milestone-card flex w-full items-center justify-between rounded-2xl border p-4 text-left transition ${
-                            m.isUnlocked
+                            nodeUnlocked
                               ? 'border-stone-200 bg-white shadow-xs active:scale-[0.985]'
                               : 'cursor-not-allowed border-stone-200/70 bg-stone-100/80 opacity-70'
                           }`}
@@ -157,7 +232,7 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
                                   Best {m.bestScore}%
                                 </span>
                               )}
-                              {!m.isUnlocked && (
+                              {!nodeUnlocked && (
                                 <span className="text-[10px] font-semibold text-stone-400">
                                   Locked
                                 </span>
@@ -171,7 +246,7 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
                             </p>
                           </div>
 
-                          {m.isUnlocked && (
+                          {nodeUnlocked && (
                             <ChevronRight className="h-5 w-5 shrink-0 text-stone-400" />
                           )}
                         </button>
@@ -190,11 +265,13 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
         <MilestoneSheet
           key={selectedMilestone.code}
           milestone={selectedMilestone}
-          allMilestones={milestones ?? []}
+          allMilestones={orderedMilestones}
           onClose={() => setSelectedCode(null)}
           onSelectMilestone={(code) => setSelectedCode(code)}
           onOpenReference={onOpenReference}
         />
+      )}
+        </>
       )}
     </div>
   );
@@ -289,7 +366,7 @@ const MilestoneSheet: React.FC<MilestoneSheetProps> = ({
       });
     }
 
-    if (didPass) {
+    if (newBest >= PASS_THRESHOLD) {
       const nextMs = allMilestones.find((m) => m.orderIndex === milestone.orderIndex + 1);
       if (nextMs?.id && !nextMs.isUnlocked) {
         await db.milestones.update(nextMs.id, { isUnlocked: true });
@@ -311,11 +388,11 @@ const MilestoneSheet: React.FC<MilestoneSheetProps> = ({
       (question.type === 'fill' && fillValue.trim().length > 0) ||
       (question.type === 'reorder' && reorderPicked.length === question.words.length));
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex justify-center bg-[#f1efe9] sv-fullscreen-bg">
       <div className="flex h-full w-full max-w-md flex-col bg-paper pb-safe">
         {/* Sticky Full-Screen Header */}
-        <div className="shrink-0 border-b border-stone-200 bg-white px-4 pt-safe pb-3">
+        <header className="sv-lesson-header shrink-0 px-4 pt-safe pb-3">
           <button
             type="button"
             onClick={onClose}
@@ -338,18 +415,19 @@ const MilestoneSheet: React.FC<MilestoneSheetProps> = ({
                   <span className="text-[11px] font-bold text-emerald-700">Mastered</span>
                 )}
               </div>
-              <h2 className="font-editorial mt-1 text-lg font-bold leading-snug text-slate-950">
+              <h2 className="font-editorial sv-lesson-title mt-1 text-lg font-bold leading-snug">
                 {milestone.title}
               </h2>
             </div>
           </div>
 
           {/* Segmented Sheet Tabs */}
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl border border-stone-200 bg-stone-100 p-1">
+          <div className="sv-drill-track mt-3 grid grid-cols-2 gap-1 rounded-2xl border border-stone-200 bg-stone-100 p-1">
             <button
               type="button"
               onClick={() => setSheetTab('rules')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+              data-active={sheetTab === 'rules' ? 'true' : 'false'}
+              className={`sv-drill-tab flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
                 sheetTab === 'rules'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-stone-600'
@@ -361,7 +439,8 @@ const MilestoneSheet: React.FC<MilestoneSheetProps> = ({
             <button
               type="button"
               onClick={() => setSheetTab('test')}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+              data-active={sheetTab === 'test' ? 'true' : 'false'}
+              className={`sv-drill-tab flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
                 sheetTab === 'test'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-stone-600'
@@ -371,7 +450,7 @@ const MilestoneSheet: React.FC<MilestoneSheetProps> = ({
               Mastery Test
             </button>
           </div>
-        </div>
+        </header>
 
         {/* Scrollable Full-Height Body */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">
@@ -637,6 +716,7 @@ const MilestoneSheet: React.FC<MilestoneSheetProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

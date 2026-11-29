@@ -6,8 +6,8 @@ export const MILESTONES_A1: SeedMilestoneInput[] = [
     code: 'A1-01',
     level: 'A1',
     title: 'Articles, Gender & Nominative',
-    orderIndex: 1,
-    isUnlocked: true,
+    orderIndex: 4,
+    isUnlocked: false,
     bestScore: 0,
     completed: false,
     ruleMarkdown: `## Articles, Gender & Nominative Case

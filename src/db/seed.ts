@@ -134,14 +134,15 @@ export function seedDatabaseIfNeeded(): Promise<void> {
           await db.milestones.bulkAdd(toAddMilestones);
         }
 
-        // Ensure sequential unlock integrity after upgrade
+        // Ensure strict sequential unlock integrity globally across CEFR levels (A0-01 .. B1-06)
         const allAfter = await db.milestones.orderBy('orderIndex').toArray();
-        for (let i = 0; i < allAfter.length - 1; i++) {
-          const cur = allAfter[i];
-          const next = allAfter[i + 1];
-          if (cur.completed && next.id && !next.isUnlocked) {
-            await db.milestones.update(next.id, { isUnlocked: true });
+        let chainOpen: boolean = true;
+        for (const cur of allAfter) {
+          const shouldBeUnlocked: boolean = chainOpen;
+          if (cur.id && cur.isUnlocked !== shouldBeUnlocked) {
+            await db.milestones.update(cur.id, { isUnlocked: shouldBeUnlocked });
           }
+          chainOpen = shouldBeUnlocked && cur.bestScore >= 80;
         }
       });
       await syncCustomWordsToDb();
