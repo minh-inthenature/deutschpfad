@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   X,
@@ -37,9 +38,24 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
 }) => {
   const [adding, setAdding] = useState(false);
   const [localEntry, setLocalEntry] = useState<DictionaryEntry | null>(entry);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     setLocalEntry(entry);
+    if (entry) {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+      window.requestAnimationFrame(() => {
+        window.scrollTo(0, 0);
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = 0;
+        }
+      });
+    }
   }, [entry]);
 
   // Live entry from Dexie dictionaryCache so favorite toggle updates instantaneously
@@ -103,13 +119,13 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 pt-[calc(env(safe-area-inset-top,0px)+12px)] backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
+        className="flex max-h-[calc(100dvh-env(safe-area-inset-top,0px)-12px)] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Sheet Header */}
@@ -200,7 +216,10 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
+        >
           {/* Study & Mistake Sync Card */}
           <section className="rounded-2xl border border-stone-200 bg-white p-3.5 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -444,6 +463,7 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

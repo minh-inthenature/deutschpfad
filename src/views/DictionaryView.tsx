@@ -300,20 +300,38 @@ export const DictionaryView: React.FC = () => {
     return Array.from(byKey.values());
   }, [localHits, liveHits, filter]);
 
+  const resetViewportScroll = () => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
+
   const handleOpenEntry = async (entry: DictionaryEntry) => {
+    // Dismiss mobile virtual keyboard before opening detail view to prevent upward viewport shift
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    inputRef.current?.blur();
+    resetViewportScroll();
+
     let persisted = entry;
     if (entry.id === undefined) {
       const { id: _ignore, ...rest } = entry;
       persisted = await upsertDictionaryCache(rest);
     }
     setSelectedEntry(persisted);
+    window.requestAnimationFrame(resetViewportScroll);
     if (persisted.id !== undefined) {
       await recordRecentLookup(persisted.id, persisted.german);
     }
   };
 
   const handleJumpToWord = async (germanWord: string) => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     setSelectedEntry(null);
+    resetViewportScroll();
     setQuery(germanWord);
   };
 
@@ -504,7 +522,7 @@ export const DictionaryView: React.FC = () => {
   return (
     <div className="flex flex-col pb-6">
       {/* Sticky Search Header */}
-      <div className="sticky top-0 z-20 border-b border-stone-200 bg-paper/95 px-4 pt-4 pb-3 backdrop-blur-md">
+      <div className="sticky top-[env(safe-area-inset-top,0px)] z-20 border-b border-stone-200 bg-paper/95 px-4 pt-4 pb-3 backdrop-blur-md">
         <div className="mb-2.5 flex items-start justify-between gap-2">
           <div>
             <h1 className="font-editorial text-2xl font-bold tracking-tight text-slate-950 leading-none">

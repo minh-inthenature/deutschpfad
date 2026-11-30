@@ -26,12 +26,15 @@ import {
   type VocabItem,
 } from '../db/database';
 import { speakGerman } from '../utils/german';
+import { findGrammarQuestionByRef } from '../utils/grammarReview';
 import {
   AiEnrichIconButton,
   EditCardIconButton,
   type EnrichButtonState,
 } from './CardIconButtons';
 import { CardEditSheet } from './CardEditSheet';
+import { GrammarQuestionCard } from './GrammarQuestionCard';
+import { InlineRichText } from './MarkdownRenderer';
 import { enrichVocabCard } from '../services/cardEnrichService';
 
 interface MistakeNotebookModalProps {
@@ -42,6 +45,7 @@ interface MistakeNotebookModalProps {
 
 const CATEGORIES: ('All' | MistakeType)[] = [
   'All',
+  'Grammar',
   'Article',
   'Meaning',
   'Both',
@@ -55,6 +59,8 @@ const UMLAUT_KEYS = ['ä', 'ö', 'ü', 'ß', 'Ä', 'Ö', 'Ü'] as const;
 
 function typeBadgeClass(type: MistakeType): string {
   switch (type) {
+    case 'Grammar':
+      return 'bg-indigo-50 text-indigo-800 border-indigo-200';
     case 'Article':
       return 'bg-blue-50 text-blue-800 border-blue-200';
     case 'Meaning':
@@ -386,6 +392,11 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                             >
                               {m.mistakeType}
                             </span>
+                            {(m.chapterRef || m.chapterId) && (
+                              <span className="sv-chapter-badge rounded-md px-2 py-0.5 text-[10px] font-extrabold">
+                                {m.chapterRef ?? m.chapterId!.toUpperCase()}
+                              </span>
+                            )}
                             <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-extrabold text-red-800">
                               Missed {m.errorCount}×
                             </span>
@@ -403,6 +414,11 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                           <h3 className="mt-2 text-sm font-extrabold text-slate-950">
                             {m.itemTitle}
                           </h3>
+                          {m.prompt && (
+                            <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                              <InlineRichText text={m.prompt} />
+                            </p>
+                          )}
                         </div>
 
                         <button
@@ -434,6 +450,13 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                           </span>
                         </div>
                       </div>
+
+                      {m.explanation && (
+                        <div className="sv-surface-inset mt-2 rounded-xl px-3 py-2 text-xs leading-relaxed sv-text-muted">
+                          <span className="font-extrabold sv-text-main">Explanation: </span>
+                          <InlineRichText text={m.explanation} />
+                        </div>
+                      )}
 
                       {/* Editable Personal Note */}
                       <div className="mt-2.5 border-t border-stone-100 pt-2.5">
@@ -490,6 +513,77 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
           {/* ==================== TARGETED WEAK-ITEMS DRILL ==================== */}
           {drilling &&
             (currentDrillItem ? (
+              (() => {
+                const grammarRef =
+                  currentDrillItem.mistakeType === 'Grammar'
+                    ? findGrammarQuestionByRef(
+                        currentDrillItem.chapterId,
+                        currentDrillItem.questionId,
+                      )
+                    : null;
+
+                if (grammarRef) {
+                  return (
+                    <div className="space-y-4 pb-4">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-stone-500">
+                        <span>
+                          Weak Item {drillIdx + 1} / {drillQueueIds.length} · Streak{' '}
+                          {currentDrillItem.consecutiveCorrect}/2
+                        </span>
+                        <span className="text-emerald-700">
+                          {drillStats.resolved} resolved this session
+                        </span>
+                      </div>
+
+                      <GrammarQuestionCard
+                        key={`${currentDrillItem.id}-${grammarRef.question.id}`}
+                        chapter={grammarRef.chapter}
+                        question={grammarRef.question}
+                        showInlineMistakeNote={false}
+                        feedbackBadgeText="Streak reset (0/2)"
+                        nextLabel={
+                          drillIdx + 1 < drillQueueIds.length
+                            ? 'Next Weak Item'
+                            : 'Finish Drill'
+                        }
+                        onSubmitAnswer={async ({ isCorrect, wrongAnswerLabel }) => {
+                          let resolvedNow = false;
+                          if (isCorrect) {
+                            resolvedNow = await recordMistakeCorrect({
+                              id: currentDrillItem.id,
+                              questionId: currentDrillItem.questionId,
+                              mistakeType: currentDrillItem.mistakeType,
+                            });
+                          } else {
+                            await logMistake({
+                              vocabId: null,
+                              itemTitle: currentDrillItem.itemTitle,
+                              mistakeType: 'Grammar',
+                              lastWrongAnswer: wrongAnswerLabel || '(blank)',
+                              correctAnswer: currentDrillItem.correctAnswer,
+                              chapterId: grammarRef.chapter.id,
+                              chapterRef: `${grammarRef.chapter.id.toUpperCase()} · ${grammarRef.chapter.title}`,
+                              questionId: grammarRef.question.id,
+                              prompt: grammarRef.question.prompt,
+                              explanation: grammarRef.question.explanation,
+                              grammarSubType: grammarRef.question.mistakeType,
+                            });
+                          }
+                          await recordStudyActivity({ reviewsCompleted: 1 });
+                          setDrillJustResolved(resolvedNow);
+                          setDrillStats((prev) => ({
+                            total: prev.total + 1,
+                            right: prev.right + (isCorrect ? 1 : 0),
+                            resolved: prev.resolved + (resolvedNow ? 1 : 0),
+                          }));
+                        }}
+                        onNext={handleNextDrill}
+                      />
+                    </div>
+                  );
+                }
+
+                return (
               <div className="space-y-4 pb-4">
                 <div className="flex items-center justify-between text-[11px] font-bold text-stone-500">
                   <span>
@@ -502,11 +596,18 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
                 <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold ${typeBadgeClass(currentDrillItem.mistakeType)}`}
-                    >
-                      {currentDrillItem.mistakeType}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold ${typeBadgeClass(currentDrillItem.mistakeType)}`}
+                      >
+                        {currentDrillItem.mistakeType}
+                      </span>
+                      {(currentDrillItem.chapterRef || currentDrillItem.chapterId) && (
+                        <span className="sv-chapter-badge rounded-md px-2 py-0.5 text-[10px] font-extrabold">
+                          {currentDrillItem.chapterRef ?? currentDrillItem.chapterId!.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-bold text-stone-500">
                         Streak: {currentDrillItem.consecutiveCorrect}/2
@@ -560,13 +661,20 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                             ? 'Fill in the missing case article'
                             : currentDrillItem.mistakeType === 'Satzbau'
                               ? 'Type the full German sentence'
-                              : 'Type the correct German word'}
+                              : currentDrillItem.mistakeType === 'Grammar'
+                                ? 'Type the correct grammar answer'
+                                : 'Type the correct German word'}
                     </p>
                     <h3 className="font-editorial mt-2 text-2xl font-bold text-slate-950">
                       {currentDrillItem.mistakeType === 'Article'
                         ? stripLeadingArticle(currentDrillItem.itemTitle)
                         : currentDrillItem.itemTitle}
                     </h3>
+                    {currentDrillItem.prompt && (
+                      <p className="mt-2 text-xs font-medium text-stone-600">
+                        <InlineRichText text={currentDrillItem.prompt} />
+                      </p>
+                    )}
 
                     {currentDrillItem.userNote && (
                       <p className="mt-2 inline-flex items-center gap-1 rounded-xl bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
@@ -669,6 +777,11 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                           </>
                         )}
                       </div>
+                      {currentDrillItem.explanation && (
+                        <p className="mt-1.5 text-xs leading-relaxed opacity-90">
+                          <InlineRichText text={currentDrillItem.explanation} />
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -683,6 +796,8 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                   </button>
                 )}
               </div>
+                );
+              })()
             ) : (
               <div className="rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-xs">
                 <Trophy className="mx-auto h-11 w-11 text-emerald-700" />

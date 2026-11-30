@@ -20,9 +20,12 @@ import {
   getTodayDateString,
   recordStudyActivity,
   type CefrLevel,
+  type GrammarProgress,
   type VocabItem,
 } from '../db/database';
+import { GRAMMAR_CHAPTERS } from '../data/grammar';
 import type { TabId } from '../components/BottomNav';
+import { countDueGrammarReviewItems } from '../utils/grammarReview';
 import {
   CEFR_ORDER,
   formatWordWithArticle,
@@ -59,6 +62,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
   const milestones = useLiveQuery(() => db.milestones.orderBy('orderIndex').toArray(), []);
+  const grammarProgress = useLiveQuery(() => db.grammarProgress.toArray(), []);
   const studyLogs = useLiveQuery(() => db.studyLogs.toArray(), []);
   const activeMistakes = useLiveQuery(
     () => db.mistakeLogs.where('status').equals('active').toArray(),
@@ -77,9 +81,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const mList = milestones ?? [];
     const now = Date.now();
 
-    const dueCount = vList.filter(
+    const dueVocabCount = vList.filter(
       (v) => v.status !== 'new' && v.nextReviewAt <= now,
     ).length;
+    const dueGrammarCount = countDueGrammarReviewItems(grammarProgress ?? [], now);
+    const dueCount = dueVocabCount + dueGrammarCount;
     const newCount = vList.filter((v) => v.status === 'new').length;
 
     const cefrLevels: CefrLevel[] = ['A0', 'A1', 'A2', 'B1'];
@@ -159,16 +165,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     }
 
+    const gMap = new Map<string, GrammarProgress>(
+      (grammarProgress ?? []).map((p) => [p.chapterId, p]),
+    );
     let chainOpen = true;
-    const sequentiallyUnlocked = mList.filter((m) => {
+    const unlockedChapters = GRAMMAR_CHAPTERS.filter((ch) => {
       const open = chainOpen;
-      chainOpen = chainOpen && m.bestScore >= 80;
+      const best = gMap.get(ch.id)?.bestScore ?? 0;
+      chainOpen = chainOpen && best >= 80;
       return open;
     });
-    const nextMilestone =
-      sequentiallyUnlocked.find((m) => !m.completed) ??
-      sequentiallyUnlocked[0] ??
-      mList[0];
+    const nextChapter =
+      unlockedChapters.find((ch) => (gMap.get(ch.id)?.bestScore ?? 0) < 80) ??
+      unlockedChapters[0] ??
+      GRAMMAR_CHAPTERS[0];
+    const nextMilestone = nextChapter
+      ? { code: nextChapter.id, title: nextChapter.title }
+      : mList[0]
+        ? { code: mList[0].code, title: mList[0].title }
+        : undefined;
 
     // Top Missed Word (highest errorCount among active mistakes)
     const sortedMistakes = [...(activeMistakes ?? [])].sort(
@@ -211,7 +226,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       topMistakeVocab,
       todaysWord,
     };
-  }, [vocab, milestones, studyLogs, activeMistakes, todayStr]);
+  }, [vocab, milestones, grammarProgress, studyLogs, activeMistakes, todayStr]);
 
   const showMistakeSpotlight = Boolean(stats.topMistake) && spotlightToggle !== 'today';
 

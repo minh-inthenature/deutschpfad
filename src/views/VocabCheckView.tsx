@@ -20,6 +20,7 @@ import {
   computeSm2Update,
   db,
   logMistake,
+  recordGrammarReviewSession,
   recordMistakeCorrect,
   recordStudyActivity,
   type CefrLevel,
@@ -27,6 +28,13 @@ import {
   type ReviewRating,
   type VocabItem,
 } from '../db/database';
+import { GRAMMAR_CHAPTERS } from '../data/grammar';
+import type { GrammarChapter } from '../types/grammar';
+import {
+  buildGrammarReviewPool,
+  type GrammarReviewItem,
+} from '../utils/grammarReview';
+import { GrammarQuestionCard } from '../components/GrammarQuestionCard';
 import {
   CEFR_ORDER,
   formatWordWithArticle,
@@ -56,11 +64,28 @@ type DrillMode =
   | 'satzbau'
   | 'listening';
 
+type SourceFilter = 'mixed' | 'vocab' | 'grammar';
+
+type UnifiedReviewEntry =
+  | { kind: 'vocab'; uid: string; vocab: VocabItem }
+  | GrammarReviewItem;
+
+type PinnedReviewEntry =
+  | { kind: 'vocab'; vocabId: number }
+  | {
+      kind: 'grammar';
+      uid: string;
+      chapterId: GrammarChapter['id'];
+      questionId: string;
+      isWeak: boolean;
+    };
+
 interface VocabCheckViewProps {
   activeMistakesCount: number;
   onOpenMistakes: () => void;
   initialLevel?: CefrLevel | null;
   onClearInitialLevel?: () => void;
+  onGoToGrammar?: () => void;
 }
 
 const UMLAUT_BAR = ['ä', 'ö', 'ü', 'ß'] as const;
@@ -71,35 +96,90 @@ function formatIntervalLabel(days: number): string {
   return `${days} days`;
 }
 
+/**
+ * Interleaves vocabulary & grammar items with weakness-weighted Grammar placement:
+ * weak grammar chapters (`bestScore < 80%`) lead early and interleave tightly (1:1),
+ * followed by standard SRS grammar items (1 per 2 vocab items).
+ */
+function interleaveMixedQueue(
+  vocabList: VocabItem[],
+  grammarList: GrammarReviewItem[],
+): UnifiedReviewEntry[] {
+  const weakG = grammarList.filter((g) => g.isWeak);
+  const regularG = grammarList.filter((g) => !g.isWeak);
+  const out: UnifiedReviewEntry[] = [];
+
+  let vi = 0;
+  let wi = 0;
+  let ri = 0;
+
+  while (vi < vocabList.length || wi < weakG.length || ri < regularG.length) {
+    if (wi < weakG.length) {
+      out.push(weakG[wi++]);
+      if (vi < vocabList.length) {
+        const v = vocabList[vi++];
+        out.push({ kind: 'vocab', uid: `v:${v.id ?? vi}`, vocab: v });
+      }
+      continue;
+    }
+
+    if (vi < vocabList.length) {
+      const v1 = vocabList[vi++];
+      out.push({ kind: 'vocab', uid: `v:${v1.id ?? vi}`, vocab: v1 });
+      if (vi < vocabList.length && ri < regularG.length) {
+        const v2 = vocabList[vi++];
+        out.push({ kind: 'vocab', uid: `v:${v2.id ?? vi}`, vocab: v2 });
+      }
+    }
+
+    if (ri < regularG.length) {
+      out.push(regularG[ri++]);
+    }
+  }
+
+  return out;
+}
+
 export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   activeMistakesCount,
   onOpenMistakes,
   initialLevel,
   onClearInitialLevel,
+  onGoToGrammar,
 }) => {
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
+  const grammarProgress = useLiveQuery(() => db.grammarProgress.toArray(), []);
   const activeMistakes = useLiveQuery(
     () => db.mistakeLogs.where('status').equals('active').toArray(),
     [],
   );
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('mixed');
   const [mode, setMode] = useState<DrillMode>('flip');
   const [levelFilter, setLevelFilter] = useState<'ALL' | CefrLevel>(
     initialLevel ?? 'ALL',
   );
+  const [batchTimestamp, setBatchTimestamp] = useState(() => Date.now());
+
+  // Pin active batch entries so live Dexie updates never jump cards mid-session
+  const [pinnedEntries, setPinnedEntries] = useState<PinnedReviewEntry[] | null>(null);
+  const [index, setIndex] = useState(0);
+  const [sessionReviews, setSessionReviews] = useState(0);
+  const [sessionCorrect, setSessionCorrect] = useState(0);
+
+  // Per-chapter Grammar SRS tracker inside unified Test tab
+  const grammarChapterTrackerRef = useRef<
+    Map<string, { answeredIds: string[]; missedIds: string[]; correctCount: number }>
+  >(new Map());
 
   React.useEffect(() => {
     if (!initialLevel) return;
     setLevelFilter(initialLevel);
-    setPinnedIds(null);
+    setPinnedEntries(null);
     setIndex(0);
+    setBatchTimestamp(Date.now());
+    grammarChapterTrackerRef.current.clear();
     onClearInitialLevel?.();
   }, [initialLevel, onClearInitialLevel]);
-
-  // Pin active batch IDs so live Dexie updates don't cause cards to jump mid-session
-  const [pinnedIds, setPinnedIds] = useState<number[] | null>(null);
-  const [index, setIndex] = useState(0);
-  const [sessionReviews, setSessionReviews] = useState(0);
-  const [sessionCorrect, setSessionCorrect] = useState(0);
 
   // Recall Flip state
   const [flipped, setFlipped] = useState(false);
@@ -127,9 +207,8 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   const [enrichStates, setEnrichStates] = useState<Record<number, EnrichButtonState>>({});
   const [enrichError, setEnrichError] = useState<string | null>(null);
 
-  const now = Date.now();
-
   const dueInfo = useMemo(() => {
+    const now = Math.max(batchTimestamp, Date.now());
     const all = (vocab ?? [])
       .filter((v) => levelFilter === 'ALL' || v.level === levelFilter)
       .sort((a, b) => CEFR_ORDER[a.level] - CEFR_ORDER[b.level] || (a.id ?? 0) - (b.id ?? 0));
@@ -161,29 +240,116 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       .filter((v) => v.status !== 'new' && v.nextReviewAt <= now)
       .sort((a, b) => a.nextReviewAt - b.nextReviewAt || CEFR_ORDER[a.level] - CEFR_ORDER[b.level]);
 
-    if (mode === 'article') {
+    if (mode === 'article' && sourceFilter !== 'grammar') {
       const dueNouns = due.filter((v) => v.article !== 'none');
-      if (dueNouns.length > 0) return { items: prioritize(dueNouns), isFallback: false };
+      if (dueNouns.length > 0) {
+        const prioritized = prioritize(dueNouns);
+        return { items: prioritized, dueCount: dueNouns.length, isFallback: false };
+      }
       const fallbackNouns = prioritize(all.filter((v) => v.article !== 'none')).slice(0, 12);
-      return { items: fallbackNouns, isFallback: true };
+      return { items: fallbackNouns, dueCount: 0, isFallback: true };
     }
 
-    if (due.length > 0) return { items: prioritize(due), isFallback: false };
+    if (due.length > 0) {
+      return { items: prioritize(due), dueCount: due.length, isFallback: false };
+    }
     const learningPool = prioritize(all.filter((v) => v.status === 'learning')).slice(0, 10);
-    if (learningPool.length > 0) return { items: learningPool, isFallback: true };
-    return { items: prioritize(all).slice(0, 10), isFallback: true };
-  }, [vocab, activeMistakes, mode, levelFilter, now]);
-
-  const activeDeck = useMemo(() => {
-    if (!vocab) return [];
-    if (pinnedIds) {
-      const byId = new Map(vocab.map((v) => [v.id!, v]));
-      return pinnedIds.map((id) => byId.get(id)).filter((x): x is VocabItem => Boolean(x));
+    if (learningPool.length > 0) {
+      return { items: learningPool, dueCount: 0, isFallback: true };
     }
-    return dueInfo.items;
-  }, [vocab, pinnedIds, dueInfo.items]);
+    return { items: prioritize(all).slice(0, 10), dueCount: 0, isFallback: true };
+  }, [vocab, activeMistakes, mode, sourceFilter, levelFilter, batchTimestamp]);
 
-  const currentCard: VocabItem | undefined = activeDeck[index];
+  const grammarPool = useMemo(() => {
+    const now = Math.max(batchTimestamp, Date.now());
+    return buildGrammarReviewPool(grammarProgress ?? [], now, levelFilter);
+  }, [grammarProgress, levelFilter, batchTimestamp]);
+
+  const dueVocabCount = dueInfo.dueCount;
+  const dueGrammarCount = grammarPool.dueItems.length;
+  const dueMixedCount = dueVocabCount + dueGrammarCount;
+
+  const vocabById = useMemo(
+    () => new Map((vocab ?? []).filter((v) => v.id !== undefined).map((v) => [v.id!, v])),
+    [vocab],
+  );
+  const chapterById = useMemo(
+    () => new Map(GRAMMAR_CHAPTERS.map((c) => [c.id, c])),
+    [],
+  );
+  const progressByChapterId = useMemo(
+    () => new Map((grammarProgress ?? []).map((p) => [p.chapterId, p])),
+    [grammarProgress],
+  );
+
+  const liveQueueInfo = useMemo<{ items: UnifiedReviewEntry[]; isFallback: boolean }>(() => {
+    if (sourceFilter === 'vocab') {
+      return {
+        items: dueInfo.items.map((v, i) => ({
+          kind: 'vocab',
+          uid: `v:${v.id ?? i}`,
+          vocab: v,
+        })),
+        isFallback: dueInfo.isFallback,
+      };
+    }
+
+    if (sourceFilter === 'grammar') {
+      const items =
+        grammarPool.dueItems.length > 0 ? grammarPool.dueItems : grammarPool.practiceItems;
+      return {
+        items,
+        isFallback: grammarPool.isFallback,
+      };
+    }
+
+    // Mixed (default): combine due Vocabulary + due Grammar when either has due items;
+    // otherwise fall back to extra practice across both pools cleanly.
+    const hasAnyDue = !dueInfo.isFallback || !grammarPool.isFallback;
+    const vList = hasAnyDue
+      ? !dueInfo.isFallback
+        ? dueInfo.items
+        : []
+      : dueInfo.items;
+    const gList = hasAnyDue ? grammarPool.dueItems : grammarPool.practiceItems;
+    return {
+      items: interleaveMixedQueue(vList, gList),
+      isFallback: !hasAnyDue,
+    };
+  }, [sourceFilter, dueInfo, grammarPool]);
+
+  const activeDeck = useMemo<UnifiedReviewEntry[]>(() => {
+    if (!vocab) return [];
+    if (pinnedEntries) {
+      const hydrated: UnifiedReviewEntry[] = [];
+      for (const entry of pinnedEntries) {
+        if (entry.kind === 'vocab') {
+          const card = vocabById.get(entry.vocabId);
+          if (card) hydrated.push({ kind: 'vocab', uid: `v:${entry.vocabId}`, vocab: card });
+        } else {
+          const ch = chapterById.get(entry.chapterId);
+          const q = ch?.masteryTest.find((m) => m.id === entry.questionId);
+          const prog = progressByChapterId.get(entry.chapterId);
+          if (ch && q && prog) {
+            hydrated.push({
+              kind: 'grammar',
+              uid: entry.uid,
+              chapter: ch,
+              progress: prog,
+              question: q,
+              isWeak: entry.isWeak,
+            });
+          }
+        }
+      }
+      return hydrated;
+    }
+    return liveQueueInfo.items;
+  }, [vocab, pinnedEntries, vocabById, chapterById, progressByChapterId, liveQueueInfo.items]);
+
+  const currentEntry: UnifiedReviewEntry | undefined = activeDeck[index];
+  const currentCard: VocabItem | undefined =
+    currentEntry?.kind === 'vocab' ? currentEntry.vocab : undefined;
 
   const resetPerCardState = () => {
     if (autoAdvanceTimerRef.current !== null) {
@@ -199,32 +365,136 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     setSpellMistakeId(null);
   };
 
-  const switchMode = (nextMode: DrillMode) => {
-    setMode(nextMode);
-    setPinnedIds(null);
+  const resetSessionCounters = () => {
+    setPinnedEntries(null);
     setIndex(0);
     setSessionReviews(0);
     setSessionCorrect(0);
+    setBatchTimestamp(Date.now());
+    grammarChapterTrackerRef.current.clear();
     resetPerCardState();
+  };
+
+  const switchSourceFilter = (nextSource: SourceFilter) => {
+    setSourceFilter(nextSource);
+    if (
+      mode === 'article-plural' ||
+      mode === 'case-blitz' ||
+      mode === 'satzbau' ||
+      mode === 'listening'
+    ) {
+      setMode('flip');
+    }
+    resetSessionCounters();
+  };
+
+  const switchMode = (nextMode: DrillMode) => {
+    setMode(nextMode);
+    resetSessionCounters();
   };
 
   const restartBatch = () => {
-    setPinnedIds(null);
-    setIndex(0);
-    setSessionReviews(0);
-    setSessionCorrect(0);
-    resetPerCardState();
+    resetSessionCounters();
   };
 
   const ensurePinned = () => {
-    if (!pinnedIds) {
-      setPinnedIds(activeDeck.map((v) => v.id!).filter(Boolean));
+    if (!pinnedEntries) {
+      const nextPinned: PinnedReviewEntry[] = activeDeck
+        .map((item): PinnedReviewEntry | null =>
+          item.kind === 'vocab'
+            ? item.vocab.id !== undefined
+              ? { kind: 'vocab', vocabId: item.vocab.id }
+              : null
+            : {
+                kind: 'grammar',
+                uid: item.uid,
+                chapterId: item.chapter.id,
+                questionId: item.question.id,
+                isWeak: item.isWeak,
+              },
+        )
+        .filter((x): x is PinnedReviewEntry => Boolean(x));
+      setPinnedEntries(nextPinned);
     }
   };
 
   const advanceCard = () => {
     setIndex((i) => i + 1);
     resetPerCardState();
+  };
+
+  const handleGrammarAnswerSubmit = async (
+    item: GrammarReviewItem,
+    isCorrect: boolean,
+    wrongAnswerLabel: string,
+  ): Promise<number | null> => {
+    ensurePinned();
+
+    let createdMistakeId: number | null = null;
+    if (isCorrect) {
+      await recordMistakeCorrect({
+        questionId: item.question.id,
+        itemTitle: item.question.itemLabel,
+        mistakeType: 'Grammar',
+      });
+    } else {
+      createdMistakeId = await logMistake({
+        vocabId: null,
+        itemTitle: item.question.itemLabel,
+        mistakeType: 'Grammar',
+        lastWrongAnswer: wrongAnswerLabel || '(blank)',
+        correctAnswer: item.question.answer,
+        chapterId: item.chapter.id,
+        chapterRef: `${item.chapter.id.toUpperCase()} · ${item.chapter.title}`,
+        questionId: item.question.id,
+        prompt: item.question.prompt,
+        explanation: item.question.explanation,
+        grammarSubType: item.question.mistakeType,
+      });
+    }
+
+    await recordStudyActivity({
+      reviewsCompleted: 1,
+      minutesStudied: (sessionReviews + 1) % 4 === 0 ? 1 : 0,
+    });
+
+    setSessionReviews((n) => n + 1);
+    if (isCorrect) setSessionCorrect((n) => n + 1);
+
+    // Update chapter SRS schedule once all sampled items for this chapter in the deck are completed
+    const chapterTotalInDeck = activeDeck.filter(
+      (entry) => entry.kind === 'grammar' && entry.chapter.id === item.chapter.id,
+    ).length;
+
+    const tracker = grammarChapterTrackerRef.current;
+    const prev = tracker.get(item.chapter.id) ?? {
+      answeredIds: [],
+      missedIds: [],
+      correctCount: 0,
+    };
+
+    if (!prev.answeredIds.includes(item.question.id)) {
+      const nextAnswered = [...prev.answeredIds, item.question.id];
+      const nextMissed = isCorrect ? prev.missedIds : [...prev.missedIds, item.question.id];
+      const nextCorrect = prev.correctCount + (isCorrect ? 1 : 0);
+      tracker.set(item.chapter.id, {
+        answeredIds: nextAnswered,
+        missedIds: nextMissed,
+        correctCount: nextCorrect,
+      });
+
+      if (nextAnswered.length >= Math.max(1, chapterTotalInDeck)) {
+        const scorePct = Math.round((nextCorrect / nextAnswered.length) * 100);
+        await recordGrammarReviewSession(
+          item.chapter.id,
+          scorePct,
+          nextMissed,
+          nextAnswered,
+        );
+      }
+    }
+
+    return createdMistakeId;
   };
 
   const logFlipMistakeReason = async (
@@ -453,35 +723,73 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         </button>
       </header>
 
-      {/* Mode Selector: Row 1 Core Drills · Row 2 Active Fluency */}
+      {/* Mode Selector: Source Filter (Mixed / Vocab / Grammar) + Core Drills + Active Fluency */}
       <div className="mb-4 space-y-1.5">
-        <div className="sv-drill-track grid grid-cols-3 gap-1 rounded-2xl border border-stone-200 bg-stone-100/90 p-1">
+        <div
+          className="sv-drill-track grid grid-cols-3 gap-1 rounded-2xl border border-stone-200 bg-stone-100/90 p-1"
+          role="tablist"
+          aria-label="Test content source"
+        >
           {(
             [
-              { id: 'flip', label: 'Recall Flip', icon: Layers },
-              { id: 'article', label: 'Article Tap', icon: Tag },
-              { id: 'spell', label: 'Type & Spell', icon: Keyboard },
+              { id: 'mixed', label: 'Mixed', count: dueMixedCount },
+              { id: 'vocab', label: 'Vocabulary', count: dueVocabCount },
+              { id: 'grammar', label: 'Grammar', count: dueGrammarCount },
             ] as const
-          ).map(({ id, label, icon: Icon }) => {
-            const active = mode === id;
+          ).map(({ id, label, count }) => {
+            const active = isCoreVocabMode && sourceFilter === id;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => switchMode(id)}
+                role="tab"
+                aria-selected={active}
                 data-active={active ? 'true' : 'false'}
-                className={`sv-drill-tab flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition ${
+                onClick={() => switchSourceFilter(id)}
+                className={`sv-drill-tab flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-colors duration-150 ${
                   active
                     ? 'bg-white text-slate-950 shadow-xs'
                     : 'text-stone-600 hover:text-slate-900'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
                 <span>{label}</span>
+                <span className="sv-count-chip rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none">
+                  {count}
+                </span>
               </button>
             );
           })}
         </div>
+
+        {sourceFilter !== 'grammar' && (
+          <div className="sv-drill-track grid grid-cols-3 gap-1 rounded-2xl border border-stone-200 bg-stone-100/90 p-1">
+            {(
+              [
+                { id: 'flip', label: 'Recall Flip', icon: Layers },
+                { id: 'article', label: 'Article Tap', icon: Tag },
+                { id: 'spell', label: 'Type & Spell', icon: Keyboard },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => {
+              const active = mode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => switchMode(id)}
+                  data-active={active ? 'true' : 'false'}
+                  className={`sv-drill-tab flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition-colors duration-150 ${
+                    active
+                      ? 'bg-white text-slate-950 shadow-xs'
+                      : 'text-stone-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="sv-fluency-track grid grid-cols-2 gap-1 rounded-2xl border border-blue-200/80 bg-blue-50/70 p-1 sm:grid-cols-4">
           {(
@@ -499,7 +807,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 type="button"
                 onClick={() => switchMode(id)}
                 data-active={active ? 'true' : 'false'}
-                className={`sv-fluency-tab flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition ${
+                className={`sv-fluency-tab flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition-colors duration-150 ${
                   active
                     ? 'bg-blue-700 text-white shadow-xs'
                     : 'text-blue-900/80 hover:text-blue-950'
@@ -525,7 +833,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 key={lvl}
                 type="button"
                 onClick={() => setLevelFilter(lvl)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors duration-150 ${
                   levelFilter === lvl
                     ? 'bg-slate-950 text-white'
                     : 'border border-stone-200 bg-white text-slate-700'
@@ -541,35 +849,41 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
       {/* Level Filter for Core Test modes (A0 -> B1) */}
       {isCoreVocabMode && (
-        <div className="mb-3 flex items-center gap-1">
-          {(['ALL', 'A0', 'A1', 'A2', 'B1'] as const).map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => {
-                setLevelFilter(lvl);
-                setPinnedIds(null);
-                setIndex(0);
-                resetPerCardState();
-              }}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                levelFilter === lvl
-                  ? 'bg-slate-950 text-white'
-                  : 'border border-stone-200 bg-white text-slate-700'
-              }`}
-            >
-              {lvl === 'ALL' ? 'All' : lvl}
-            </button>
-          ))}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
+            {(['ALL', 'A0', 'A1', 'A2', 'B1'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => {
+                  setLevelFilter(lvl);
+                  resetSessionCounters();
+                }}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors duration-150 ${
+                  levelFilter === lvl
+                    ? 'bg-slate-950 text-white'
+                    : 'border border-stone-200 bg-white text-slate-700'
+                }`}
+              >
+                {lvl === 'ALL' ? 'All' : lvl}
+              </button>
+            ))}
+          </div>
+
+          {!pinnedEntries && liveQueueInfo.isFallback && activeDeck.length > 0 && (
+            <span className="sv-surface-inset rounded-full px-2.5 py-0.5 text-[10px] font-bold sv-text-muted">
+              Extra Practice
+            </span>
+          )}
         </div>
       )}
 
-      {/* Progress Strip (Core SRS modes only) */}
-      {isCoreVocabMode && currentCard && (
+      {/* Progress Strip (Core SRS modes: Mixed / Vocabulary / Grammar) */}
+      {isCoreVocabMode && currentEntry && (
         <div className="mb-4 space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-bold text-stone-500">
             <span>
-              Card {index + 1} of {activeDeck.length}
+              Item {index + 1} of {activeDeck.length}
             </span>
             <span className="inline-flex items-center gap-1 text-slate-800">
               <Sparkles className="h-3 w-3 text-amber-500" />
@@ -578,15 +892,30 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
             <div
-              className="h-full rounded-full bg-slate-900 transition-all duration-300"
+              className="h-full rounded-full bg-slate-900 transition-[width] duration-200"
               style={{ width: `${progressPct}%` }}
             />
           </div>
         </div>
       )}
 
+      {/* ==================== GRAMMAR REVIEW CARD (MIXED OR GRAMMAR MODE) ==================== */}
+      {isCoreVocabMode && currentEntry?.kind === 'grammar' && (
+        <GrammarQuestionCard
+          key={currentEntry.uid}
+          chapter={currentEntry.chapter}
+          question={currentEntry.question}
+          isWeakPriority={currentEntry.isWeak}
+          nextLabel={index + 1 < activeDeck.length ? 'Next Item' : 'Finish Round'}
+          onSubmitAnswer={({ isCorrect, wrongAnswerLabel }) =>
+            handleGrammarAnswerSubmit(currentEntry, isCorrect, wrongAnswerLabel)
+          }
+          onNext={advanceCard}
+        />
+      )}
+
       {/* ==================== MODE 1: RECALL FLIP ==================== */}
-      {mode === 'flip' && lastAgainMistake && (
+      {mode === 'flip' && currentCard && lastAgainMistake && (
         <div className="mb-3 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-900">
           <div>✗ Marked Again: {lastAgainMistake.label}</div>
           <InlineMistakeNote mistakeId={lastAgainMistake.id} />
@@ -1029,27 +1358,43 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       )}
 
       {/* ==================== SESSION COMPLETE ==================== */}
-      {isCoreVocabMode && !currentCard && (
+      {isCoreVocabMode && !currentEntry && (
         <div className="rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-xs">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
             <Trophy className="h-7 w-7" />
           </div>
           <h2 className="font-editorial mt-4 text-xl font-bold text-slate-950">
-            {sessionReviews > 0 ? 'Drill Complete!' : 'No Due Cards Right Now'}
+            {sessionReviews > 0
+              ? 'Drill Complete!'
+              : sourceFilter === 'grammar' && grammarPool.eligibleCount === 0
+                ? 'No Studied Grammar Yet'
+                : 'No Due Items Right Now'}
           </h2>
           <p className="mt-1.5 text-sm text-stone-500">
             {sessionReviews > 0
               ? `You completed ${sessionReviews} review${sessionReviews === 1 ? '' : 's'} with ${Math.round((sessionCorrect / sessionReviews) * 100)}% accuracy.`
-              : 'All scheduled cards are up to date.'}
+              : sourceFilter === 'grammar' && grammarPool.eligibleCount === 0
+                ? 'Read & mark a chapter studied in Grammar Book or attempt a Mastery Test in Skill Path to feed grammar questions here.'
+                : 'All scheduled cards and grammar reviews are up to date.'}
           </p>
-          <button
-            type="button"
-            onClick={restartBatch}
-            className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-xs transition active:scale-95"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Start Another Round
-          </button>
+          {sessionReviews === 0 && sourceFilter === 'grammar' && grammarPool.eligibleCount === 0 && onGoToGrammar ? (
+            <button
+              type="button"
+              onClick={onGoToGrammar}
+              className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-xs transition active:scale-95"
+            >
+              Go to Grammar
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={restartBatch}
+              className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-xs transition active:scale-95"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Start Another Round
+            </button>
+          )}
         </div>
       )}
 

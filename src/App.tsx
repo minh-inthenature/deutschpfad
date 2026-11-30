@@ -14,6 +14,7 @@ import { LearnView } from './views/LearnView';
 import { VocabCheckView } from './views/VocabCheckView';
 import { MilestonesView } from './views/MilestonesView';
 import { DictionaryView } from './views/DictionaryView';
+import { countDueGrammarReviewItems } from './utils/grammarReview';
 import {
   loadReminderPreferences,
   registerNotificationActionListener,
@@ -72,7 +73,7 @@ export const App: React.FC = () => {
     };
   }, [ready]);
 
-  const dueCount =
+  const dueVocabCount =
     useLiveQuery(async () => {
       if (!ready) return 0;
       const now = Date.now();
@@ -83,11 +84,24 @@ export const App: React.FC = () => {
         .count();
     }, [ready]) ?? 0;
 
+  const dueGrammarCount =
+    useLiveQuery(async () => {
+      if (!ready) return 0;
+      const rows = await db.grammarProgress.toArray();
+      return countDueGrammarReviewItems(rows, Date.now());
+    }, [ready]) ?? 0;
+
+  const dueCount = dueVocabCount + dueGrammarCount;
+
   const activeMistakesCount =
     useLiveQuery(async () => {
       if (!ready) return 0;
       return db.mistakeLogs.where('status').equals('active').count();
     }, [ready]) ?? 0;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab]);
 
   const handleOpenMilestone = useCallback((code: string) => {
     setPendingMilestoneCode(code);
@@ -135,6 +149,11 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-dvh w-full bg-[#f1efe9]">
+      {/* Opaque top safe-area barrier so scrolled/shifted content never bleeds under status bar */}
+      <div
+        aria-hidden="true"
+        className="sv-safe-top-barrier pointer-events-none fixed top-0 right-0 left-0 z-40 h-[env(safe-area-inset-top,0px)]"
+      />
       <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-paper shadow-xl ring-1 ring-stone-900/10 pt-safe">
         <main className="flex-1 pb-nav-safe">
           <div key={activeTab} className="tab-view-enter">
@@ -163,6 +182,7 @@ export const App: React.FC = () => {
                 onOpenMistakes={() => handleOpenMistakes(false)}
                 initialLevel={pendingTestLevel}
                 onClearInitialLevel={() => setPendingTestLevel(null)}
+                onGoToGrammar={() => setActiveTab('milestones')}
               />
             )}
             {activeTab === 'milestones' && (

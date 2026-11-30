@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { computeNextGrammarInterval } from '../utils/grammarReview';
 
 export type CefrLevel = 'A0' | 'A1' | 'A2' | 'B1';
 export type DictLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2';
@@ -19,7 +20,8 @@ export type MistakeType =
   | 'Plural'
   | 'Spelling'
   | 'Case'
-  | 'Satzbau';
+  | 'Satzbau'
+  | 'Grammar';
 export type MistakeStatus = 'active' | 'resolved';
 
 export interface VerbConjugation {
@@ -160,6 +162,12 @@ export interface MistakeLog {
   userNote: string;
   status: MistakeStatus;
   updatedAt: number;
+  chapterId?: string;
+  chapterRef?: string;
+  questionId?: string;
+  prompt?: string;
+  explanation?: string;
+  grammarSubType?: MistakeType;
 }
 
 export interface ListeningDialogueLine {
@@ -196,6 +204,18 @@ export interface GrammarBookProgress {
   readAt?: number;
 }
 
+export interface GrammarProgress {
+  chapterId: string;
+  isStudied: boolean;
+  bestScore: number;
+  recentAccuracy: number;
+  attempts: number;
+  nextReviewAt: number;
+  intervalDays: number;
+  missedQuestionIds: string[];
+  lastReadAt: number;
+}
+
 export class DeutschPfadDB extends Dexie {
   vocab!: EntityTable<VocabItem, 'id'>;
   milestones!: EntityTable<Milestone, 'id'>;
@@ -206,6 +226,7 @@ export class DeutschPfadDB extends Dexie {
   recentLookups!: EntityTable<RecentLookup, 'id'>;
   listeningLessons!: EntityTable<ListeningLesson, 'id'>;
   grammarBookProgress!: EntityTable<GrammarBookProgress, 'subChapterId'>;
+  grammarProgress!: EntityTable<GrammarProgress, 'chapterId'>;
 
   constructor() {
     super('DeutschPfadDB');
@@ -296,6 +317,19 @@ export class DeutschPfadDB extends Dexie {
       listeningLessons: '++id, &cacheKey, level, createdAt',
       grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
     });
+
+    this.version(9).stores({
+      vocab: '++id, german, level, topic, partOfSpeech, status, nextReviewAt',
+      milestones: '++id, &code, level, orderIndex, isUnlocked, completed',
+      studyLogs: '&date',
+      mistakeLogs: '++id, vocabId, mistakeType, status, updatedAt',
+      dictionary: '++id, german, partOfSpeech, level, isFavorite, *searchAliases',
+      dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
+      recentLookups: '++id, &dictId, lookedUpAt',
+      listeningLessons: '++id, &cacheKey, level, createdAt',
+      grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
+      grammarProgress: '&chapterId, isStudied, bestScore, nextReviewAt, lastReadAt',
+    });
   }
 }
 
@@ -345,6 +379,12 @@ export async function logMistake(input: {
   mistakeType: MistakeType;
   lastWrongAnswer: string;
   correctAnswer: string;
+  chapterId?: string;
+  chapterRef?: string;
+  questionId?: string;
+  prompt?: string;
+  explanation?: string;
+  grammarSubType?: MistakeType;
 }): Promise<number> {
   const now = Date.now();
   const normalizedTitle = input.itemTitle.trim();
@@ -358,11 +398,22 @@ export async function logMistake(input: {
     const existing = candidates.find(
       (m) =>
         (input.vocabId !== null && m.vocabId === input.vocabId) ||
+        (input.questionId !== undefined && m.questionId === input.questionId) ||
         m.itemTitle.toLowerCase() === normalizedTitle.toLowerCase(),
     );
 
+    const metadata = {
+      ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
+      ...(input.chapterRef !== undefined ? { chapterRef: input.chapterRef } : {}),
+      ...(input.questionId !== undefined ? { questionId: input.questionId } : {}),
+      ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
+      ...(input.explanation !== undefined ? { explanation: input.explanation } : {}),
+      ...(input.grammarSubType !== undefined ? { grammarSubType: input.grammarSubType } : {}),
+    };
+
     if (existing?.id) {
       await db.mistakeLogs.update(existing.id, {
+        ...metadata,
         lastWrongAnswer: input.lastWrongAnswer,
         correctAnswer: input.correctAnswer,
         errorCount: existing.errorCount + 1,
@@ -384,6 +435,7 @@ export async function logMistake(input: {
       userNote: '',
       status: 'active',
       updatedAt: now,
+      ...metadata,
     });
     return Number(newId);
   });
@@ -398,6 +450,7 @@ export async function recordMistakeCorrect(input: {
   id?: number;
   vocabId?: number | null;
   itemTitle?: string;
+  questionId?: string;
   mistakeType: MistakeType;
 }): Promise<boolean> {
   const now = Date.now();
@@ -418,6 +471,7 @@ export async function recordMistakeCorrect(input: {
       target = actives.find(
         (m) =>
           (input.vocabId !== undefined && input.vocabId !== null && m.vocabId === input.vocabId) ||
+          (input.questionId !== undefined && m.questionId === input.questionId) ||
           (input.itemTitle !== undefined &&
             m.itemTitle.toLowerCase() === input.itemTitle.trim().toLowerCase()),
       );
@@ -689,5 +743,137 @@ export async function recordBookQuizResult(
         readAt: score >= 80 ? now : undefined,
       });
     }
+  });
+}
+
+export async function markGrammarChapterOpened(chapterId: string): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    if (existing) {
+      await db.grammarProgress.update(chapterId, { lastReadAt: now });
+    } else {
+      await db.grammarProgress.add({
+        chapterId,
+        isStudied: false,
+        bestScore: 0,
+        recentAccuracy: 0,
+        attempts: 0,
+        nextReviewAt: 0,
+        intervalDays: 0,
+        missedQuestionIds: [],
+        lastReadAt: now,
+      });
+    }
+  });
+}
+
+export async function toggleGrammarChapterStudied(
+  chapterId: string,
+  isStudied: boolean,
+): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    if (existing) {
+      await db.grammarProgress.update(chapterId, {
+        isStudied,
+        lastReadAt: now,
+      });
+    } else {
+      await db.grammarProgress.add({
+        chapterId,
+        isStudied,
+        bestScore: 0,
+        recentAccuracy: 0,
+        attempts: 0,
+        nextReviewAt: 0,
+        intervalDays: 0,
+        missedQuestionIds: [],
+        lastReadAt: now,
+      });
+    }
+  });
+}
+
+export async function recordGrammarMasteryResult(
+  chapterId: string,
+  score: number,
+  missedQuestionIds: string[],
+): Promise<void> {
+  const now = Date.now();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    const passed = score >= 80;
+    const prevInterval = existing?.intervalDays ?? 0;
+    const nextInterval = computeNextGrammarInterval(prevInterval, passed);
+    const nextReviewAt = passed ? now + nextInterval * DAY_MS : now;
+
+    if (existing) {
+      await db.grammarProgress.update(chapterId, {
+        isStudied: existing.isStudied || passed,
+        bestScore: Math.max(existing.bestScore, score),
+        recentAccuracy: score,
+        attempts: existing.attempts + 1,
+        intervalDays: nextInterval,
+        nextReviewAt,
+        missedQuestionIds,
+        lastReadAt: now,
+      });
+    } else {
+      await db.grammarProgress.add({
+        chapterId,
+        isStudied: passed,
+        bestScore: score,
+        recentAccuracy: score,
+        attempts: 1,
+        intervalDays: nextInterval,
+        nextReviewAt,
+        missedQuestionIds,
+        lastReadAt: now,
+      });
+    }
+  });
+}
+
+/**
+ * Records a completed Grammar review slice inside the unified Test tab,
+ * advancing SRS (`1d → 3d → 7d → 14d → 30d`) on >=80% accuracy or resetting
+ * to due immediately (<80%), without bypassing the full Mastery Test `bestScore`.
+ */
+export async function recordGrammarReviewSession(
+  chapterId: string,
+  score: number,
+  missedQuestionIds: string[],
+  answeredQuestionIds: string[],
+): Promise<void> {
+  const now = Date.now();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    if (!existing) return;
+
+    const passed = score >= 80;
+    const nextInterval = computeNextGrammarInterval(existing.intervalDays, passed);
+    const nextReviewAt = passed ? now + nextInterval * DAY_MS : now;
+
+    const answeredSet = new Set(answeredQuestionIds);
+    const missedSet = new Set(missedQuestionIds);
+    const mergedMissed = Array.from(
+      new Set([
+        ...(existing.missedQuestionIds ?? []).filter((id) => !answeredSet.has(id)),
+        ...missedSet,
+      ]),
+    );
+
+    await db.grammarProgress.update(chapterId, {
+      recentAccuracy: score,
+      attempts: existing.attempts + 1,
+      intervalDays: nextInterval,
+      nextReviewAt,
+      missedQuestionIds: mergedMissed,
+      lastReadAt: now,
+    });
   });
 }
