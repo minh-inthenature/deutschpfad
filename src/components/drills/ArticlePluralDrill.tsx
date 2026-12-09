@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
   logMistake,
   recordMistakeCorrect,
   recordStudyActivity,
+  type CefrLevel,
   type GermanArticle,
   type VocabItem,
 } from '../../db/database';
@@ -31,7 +32,20 @@ import { InlineMistakeNote } from '../InlineMistakeNote';
 
 const UMLAUT_KEYS = ['ä', 'ö', 'ü', 'ß', 'Ä', 'Ö', 'Ü'] as const;
 
-export const ArticlePluralDrill: React.FC = () => {
+interface ArticlePluralDrillProps {
+  levelFilter?: 'ALL' | CefrLevel;
+  onProgressChange?: (p: {
+    current: number;
+    total: number;
+    right: number;
+    done: number;
+  }) => void;
+}
+
+export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
+  levelFilter = 'ALL',
+  onProgressChange,
+}) => {
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
   const activeArticleMistakes = useLiveQuery(
     () =>
@@ -78,7 +92,13 @@ export const ArticlePluralDrill: React.FC = () => {
           ];
 
     const all = (vocab ?? [])
-      .filter((v) => v.article !== 'none' && v.plural && v.plural !== '—')
+      .filter(
+        (v) =>
+          v.article !== 'none' &&
+          v.plural &&
+          v.plural !== '—' &&
+          (levelFilter === 'ALL' || v.level === levelFilter),
+      )
       .sort((a, b) => CEFR_ORDER[a.level] - CEFR_ORDER[b.level] || (a.id ?? 0) - (b.id ?? 0));
     const now = Date.now();
     const due = all
@@ -88,7 +108,7 @@ export const ArticlePluralDrill: React.FC = () => {
     const learning = all.filter((v) => v.status === 'learning');
     if (learning.length >= 5) return prioritize(learning).slice(0, 12);
     return prioritize(all).slice(0, 12);
-  }, [vocab, activeArticleMistakes]);
+  }, [vocab, activeArticleMistakes, levelFilter]);
 
   const deck = useMemo(() => {
     if (!vocab) return [];
@@ -98,6 +118,34 @@ export const ArticlePluralDrill: React.FC = () => {
     }
     return nounPool;
   }, [vocab, pinnedIds, nounPool]);
+
+  const prevLevelRef = useRef(levelFilter);
+  useEffect(() => {
+    if (prevLevelRef.current !== levelFilter) {
+      prevLevelRef.current = levelFilter;
+      setPinnedIds(null);
+      setIndex(0);
+      setStats({ done: 0, perfect: 0 });
+      setStep(1);
+      setPickedArticle(null);
+      setStep1Correct(false);
+      setStep1MistakeId(null);
+      setPluralTyped('');
+      setPluralPickedMcq(null);
+      setStep2Submitted(false);
+      setStep2Correct(false);
+      setStep2MistakeId(null);
+    }
+  }, [levelFilter]);
+
+  useEffect(() => {
+    onProgressChange?.({
+      current: deck.length > 0 ? Math.min(index + 1, deck.length) : 0,
+      total: deck.length,
+      right: stats.perfect,
+      done: stats.done,
+    });
+  }, [index, deck.length, stats.perfect, stats.done, onProgressChange]);
 
   const card: VocabItem | undefined = deck[index];
 

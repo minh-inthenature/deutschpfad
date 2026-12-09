@@ -65,9 +65,26 @@ function shuffleDeterministic(tokens: string[], seedStr: string): string[] {
   return arr;
 }
 
-export const SentenceBuilderDrill: React.FC = () => {
+interface SentenceBuilderDrillProps {
+  externalLevelFilter?: 'ALL' | CefrLevel;
+  hideLevelFilter?: boolean;
+  onProgressChange?: (p: {
+    current: number;
+    total: number;
+    right: number;
+    done: number;
+  }) => void;
+}
+
+export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
+  externalLevelFilter,
+  hideLevelFilter = false,
+  onProgressChange,
+}) => {
   const [subMode, setSubMode] = useState<BuilderSubMode>('tiles');
-  const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1'>('ALL');
+  const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1'>(() =>
+    externalLevelFilter && externalLevelFilter !== 'A0' ? externalLevelFilter : 'ALL',
+  );
   const [aiAvailable, setAiAvailable] = useState<boolean>(() => hasGeminiKey());
 
   // Re-check localStorage key when window regains focus (e.g. after closing Reference modal)
@@ -157,6 +174,44 @@ export const SentenceBuilderDrill: React.FC = () => {
     setTypeMistakeId(null);
     setTypeScore({ right: 0, total: 0 });
   };
+
+  useEffect(() => {
+    if (!externalLevelFilter) return;
+    const mapped: 'ALL' | 'A1' | 'A2' | 'B1' =
+      externalLevelFilter === 'A0' ? 'ALL' : externalLevelFilter;
+    if (mapped !== levelFilter) {
+      handleSelectLevel(mapped);
+    }
+  }, [externalLevelFilter, levelFilter]);
+
+  useEffect(() => {
+    if (subMode === 'tiles') {
+      onProgressChange?.({
+        current: activeTilePool.length > 0 ? Math.min(tileIdx + 1, activeTilePool.length) : 0,
+        total: activeTilePool.length,
+        right: tileScore.right,
+        done: tileScore.total,
+      });
+    } else {
+      onProgressChange?.({
+        current: activeTypePool.length > 0 ? Math.min(typeIdx + 1, activeTypePool.length) : 0,
+        total: activeTypePool.length,
+        right: typeScore.right,
+        done: typeScore.total,
+      });
+    }
+  }, [
+    subMode,
+    tileIdx,
+    activeTilePool.length,
+    tileScore.right,
+    tileScore.total,
+    typeIdx,
+    activeTypePool.length,
+    typeScore.right,
+    typeScore.total,
+    onProgressChange,
+  ]);
 
   const handleStartAiDrill = async () => {
     if (isLoadingAiDrill || !hasGeminiKey()) return;
@@ -421,37 +476,43 @@ export const SentenceBuilderDrill: React.FC = () => {
       </div>
 
       {/* CEFR Level Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          {(['ALL', 'A1', 'A2', 'B1'] as const).map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => handleSelectLevel(lvl)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                levelFilter === lvl
-                  ? 'bg-slate-950 text-white'
-                  : 'border border-stone-200 bg-white text-slate-700'
-              }`}
-            >
-              {lvl === 'ALL'
-                ? `All (${subMode === 'tiles' ? TILE_SENTENCE_DRILLS.length : SELF_TYPE_SENTENCE_DRILLS.length})`
-                : lvl}
-            </button>
-          ))}
-        </div>
+      {(!hideLevelFilter || (aiDrillDeck && subMode === 'tiles')) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!hideLevelFilter ? (
+            <div className="flex items-center gap-1">
+              {(['ALL', 'A1', 'A2', 'B1'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => handleSelectLevel(lvl)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    levelFilter === lvl
+                      ? 'bg-slate-950 text-white'
+                      : 'border border-stone-200 bg-white text-slate-700'
+                  }`}
+                >
+                  {lvl === 'ALL'
+                    ? `All (${subMode === 'tiles' ? TILE_SENTENCE_DRILLS.length : SELF_TYPE_SENTENCE_DRILLS.length})`
+                    : lvl}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span />
+          )}
 
-        {aiDrillDeck && subMode === 'tiles' && (
-          <button
-            type="button"
-            onClick={handleExitAiDrill}
-            className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 active:scale-95"
-          >
-            <ArrowLeft className="h-3 w-3" />
-            Offline Bank (120)
-          </button>
-        )}
-      </div>
+          {aiDrillDeck && subMode === 'tiles' && (
+            <button
+              type="button"
+              onClick={handleExitAiDrill}
+              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 active:scale-95"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              Offline Bank (120)
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ==================== SUB-MODE A: TILE ASSEMBLY ==================== */}
       {subMode === 'tiles' &&

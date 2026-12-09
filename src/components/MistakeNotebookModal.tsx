@@ -105,6 +105,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   const [drillJustResolved, setDrillJustResolved] = useState(false);
   const [drillStats, setDrillStats] = useState({ total: 0, right: 0, resolved: 0 });
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const autoStartedRef = useRef(false);
 
   const activeCount = useMemo(
     () => (allMistakes ?? []).filter((m) => m.status === 'active').length,
@@ -140,10 +141,12 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
   useEffect(() => {
     if (!open) {
+      autoStartedRef.current = false;
       setDrilling(false);
       return;
     }
-    if (autoStartDrill && allMistakes) {
+    if (autoStartDrill && allMistakes && !autoStartedRef.current) {
+      autoStartedRef.current = true;
       const ids = allMistakes
         .filter((m) => m.status === 'active')
         .sort((a, b) => b.errorCount - a.errorCount || b.updatedAt - a.updatedAt)
@@ -160,7 +163,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
         setDrilling(true);
       }
     }
-  }, [open, autoStartDrill]);
+  }, [open, autoStartDrill, allMistakes]);
 
   if (!open) return null;
 

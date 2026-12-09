@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -24,8 +24,25 @@ import {
   type AiGrammarCheckResult,
 } from '../../services/geminiTutor';
 
-export const CaseBlitzDrill: React.FC = () => {
-  const [levelFilter, setLevelFilter] = useState<'ALL' | CefrLevel>('ALL');
+interface CaseBlitzDrillProps {
+  externalLevelFilter?: 'ALL' | CefrLevel;
+  hideLevelFilter?: boolean;
+  onProgressChange?: (p: {
+    current: number;
+    total: number;
+    right: number;
+    done: number;
+  }) => void;
+}
+
+export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
+  externalLevelFilter,
+  hideLevelFilter = false,
+  onProgressChange,
+}) => {
+  const [levelFilter, setLevelFilter] = useState<'ALL' | CefrLevel>(() =>
+    externalLevelFilter && externalLevelFilter !== 'A0' ? externalLevelFilter : 'ALL',
+  );
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [mistakeId, setMistakeId] = useState<number | null>(null);
@@ -50,6 +67,23 @@ export const CaseBlitzDrill: React.FC = () => {
     setCheckingAiCase(false);
     setScore({ right: 0, total: 0, streak: 0 });
   };
+
+  useEffect(() => {
+    if (!externalLevelFilter) return;
+    const mapped = externalLevelFilter === 'A0' ? 'ALL' : externalLevelFilter;
+    if (mapped !== levelFilter) {
+      handleSelectLevel(mapped);
+    }
+  }, [externalLevelFilter, levelFilter]);
+
+  useEffect(() => {
+    onProgressChange?.({
+      current: pool.length > 0 ? Math.min(index + 1, pool.length) : 0,
+      total: pool.length,
+      right: score.right,
+      done: score.total,
+    });
+  }, [index, pool.length, score.right, score.total, onProgressChange]);
 
   const handlePick = async (choice: string) => {
     if (!item || picked !== null) return;
@@ -151,22 +185,26 @@ export const CaseBlitzDrill: React.FC = () => {
     <div className="space-y-4">
       {/* Level Filter & Streak */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          {(['ALL', 'A1', 'A2', 'B1'] as const).map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => handleSelectLevel(lvl)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                levelFilter === lvl
-                  ? 'bg-slate-950 text-white'
-                  : 'border border-stone-200 bg-white text-slate-700'
-              }`}
-            >
-              {lvl === 'ALL' ? 'All (45)' : lvl}
-            </button>
-          ))}
-        </div>
+        {!hideLevelFilter ? (
+          <div className="flex items-center gap-1">
+            {(['ALL', 'A1', 'A2', 'B1'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => handleSelectLevel(lvl)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                  levelFilter === lvl
+                    ? 'bg-slate-950 text-white'
+                    : 'border border-stone-200 bg-white text-slate-700'
+                }`}
+              >
+                {lvl === 'ALL' ? 'All (45)' : lvl}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[11px] font-bold sv-text-muted">Case Blitz · Akkusativ / Dativ</span>
+        )}
 
         <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900">
           <Zap className="h-3 w-3 text-amber-600" />

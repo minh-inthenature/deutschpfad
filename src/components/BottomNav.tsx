@@ -7,7 +7,6 @@ interface BottomNavProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   dueCount: number;
-  activeMistakesCount: number;
 }
 
 const NAV_ITEMS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -22,10 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onSelectTab,
   dueCount,
-  activeMistakesCount,
 }) => {
-  const vocabBadgeCount = dueCount + activeMistakesCount;
-
   return (
     <nav
       aria-label="Primary navigation"
@@ -50,12 +46,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 }`}
               >
                 <Icon className={`h-[17px] w-[17px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
-                {id === 'vocab-check' && vocabBadgeCount > 0 && (
+                {id === 'vocab-check' && dueCount > 0 && (
                   <span
-                    title={`${dueCount} due reviews · ${activeMistakesCount} active mistakes`}
+                    title={`${dueCount} due reviews`}
                     className="absolute -top-1 -right-0.5 flex h-4 min-w-[15px] items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white ring-2 ring-white"
                   >
-                    {vocabBadgeCount > 99 ? '99+' : vocabBadgeCount}
+                    {dueCount > 99 ? '99+' : dueCount}
                   </span>
                 )}
               </span>

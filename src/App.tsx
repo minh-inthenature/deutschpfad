@@ -179,7 +179,7 @@ export const App: React.FC = () => {
             {activeTab === 'vocab-check' && (
               <VocabCheckView
                 activeMistakesCount={activeMistakesCount}
-                onOpenMistakes={() => handleOpenMistakes(false)}
+                onOpenMistakes={() => handleOpenMistakes(activeMistakesCount > 0)}
                 initialLevel={pendingTestLevel}
                 onClearInitialLevel={() => setPendingTestLevel(null)}
                 onGoToGrammar={() => setActiveTab('milestones')}
@@ -200,7 +200,6 @@ export const App: React.FC = () => {
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           dueCount={dueCount}
-          activeMistakesCount={activeMistakesCount}
         />
 
         <LearnedWordsModal

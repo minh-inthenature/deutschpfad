@@ -923,6 +923,49 @@ html[data-theme="spiderverse"] .sv-token-negation {
   color: #fda4af;
 }
 
+/* Context Fill inline cloze states (zero neon glow) */
+.sv-cloze-blank {
+  display: inline-block;
+  border-radius: 0.5rem;
+  border: 1.5px dashed #93c5fd;
+  background-color: #eff6ff;
+  color: #1e40af;
+  padding: 0.05rem 0.5rem;
+  font-weight: 800;
+}
+html[data-theme="spiderverse"] .sv-cloze-blank {
+  border-color: #5c1921;
+  background-color: #231013;
+  color: #fca5a5;
+}
+
+.sv-cloze-hit {
+  display: inline-block;
+  border-radius: 0.5rem;
+  background-color: #dcfce7;
+  color: #166534;
+  padding: 0.05rem 0.45rem;
+  font-weight: 800;
+}
+html[data-theme="spiderverse"] .sv-cloze-hit {
+  background-color: #0f241d;
+  color: #6ee7b7;
+}
+
+.sv-cloze-miss {
+  display: inline-block;
+  border-radius: 0.5rem;
+  background-color: #fee2e2;
+  color: #991b1b;
+  padding: 0.05rem 0.45rem;
+  font-weight: 800;
+  text-decoration: line-through;
+}
+html[data-theme="spiderverse"] .sv-cloze-miss {
+  background-color: #2b1115;
+  color: #fca5a5;
+}
+
 
 
 
