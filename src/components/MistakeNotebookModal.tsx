@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { BottomSheet } from './BottomSheet';
 import {
   X,
   AlertCircle,
@@ -256,13 +257,12 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <BottomSheet
+        open={open}
+        onClose={onClose}
+        backdropClassName="bg-slate-950/55 backdrop-blur-[2px]"
+        sheetClassName="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
       >
         {/* Header */}
         <div className="shrink-0 rounded-t-3xl border-b border-stone-200 bg-white px-5 pt-3 pb-4">
@@ -833,14 +833,14 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
               </div>
             ))}
         </div>
-      </div>
+      </BottomSheet>
 
       <CardEditSheet
         open={Boolean(editingVocabCard)}
         card={editingVocabCard}
         onClose={() => setEditingVocabCard(null)}
       />
-    </div>
+    </>
   );
 };
 

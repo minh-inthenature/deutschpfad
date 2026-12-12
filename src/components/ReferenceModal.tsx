@@ -13,6 +13,7 @@ import {
   PREPOSITION_GROUPS,
 } from '../data/referenceData';
 import { speakGerman } from '../utils/german';
+import { BottomSheet } from './BottomSheet';
 
 interface ReferenceModalProps {
   open: boolean;
@@ -46,14 +47,12 @@ export const ReferenceModal: React.FC<ReferenceModalProps> = ({
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
-      onClick={onClose}
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      backdropClassName="bg-slate-950/55 backdrop-blur-[2px]"
+      sheetClassName="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
     >
-      <div
-        className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Header */}
         <div className="shrink-0 rounded-t-3xl border-b border-stone-200 bg-white px-5 pt-3 pb-4">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />
@@ -383,7 +382,6 @@ export const ReferenceModal: React.FC<ReferenceModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </BottomSheet>
   );
 };

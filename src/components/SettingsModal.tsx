@@ -45,6 +45,7 @@ import {
   importCustomWordsBackup,
 } from '../services/customWords';
 import type { VocabItem } from '../db/database';
+import { BottomSheet } from './BottomSheet';
 
 interface SettingsModalProps {
   open: boolean;
@@ -291,14 +292,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-      onClick={onClose}
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      backdropClassName="bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      sheetClassName="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-[#faf9f6] shadow-2xl ring-1 ring-stone-900/10 sm:rounded-3xl"
     >
-      <div
-        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-[#faf9f6] shadow-2xl ring-1 ring-stone-900/10 sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Header */}
         <div className="shrink-0 border-b border-stone-200 bg-white px-5 pt-4 pb-3.5">
           <div className="flex items-center justify-between">
@@ -771,7 +770,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </>
           )}
         </div>
-      </div>
-    </div>
+    </BottomSheet>
   );
 };

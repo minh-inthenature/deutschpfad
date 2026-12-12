@@ -17,6 +17,7 @@ import {
 } from '../utils/german';
 import { EditCardIconButton } from './CardIconButtons';
 import { CardEditSheet } from './CardEditSheet';
+import { BottomSheet } from './BottomSheet';
 
 type LearnedFilter = 'all' | 'mastered' | 'review';
 
@@ -97,17 +98,15 @@ export const LearnedWordsModal: React.FC<LearnedWordsModalProps> = ({
   const now = Date.now();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px] sm:items-center sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-paper shadow-2xl ring-1 ring-stone-900/10 sm:rounded-3xl pb-safe"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <BottomSheet
+        open={open}
+        onClose={onClose}
+        backdropClassName="bg-slate-950/55 backdrop-blur-[2px] sm:items-center sm:p-4"
+        sheetClassName="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-paper shadow-2xl ring-1 ring-stone-900/10 sm:rounded-3xl pb-safe"
       >
         {/* Header */}
-        <div className="shrink-0 border-b border-stone-200 bg-white px-5 pt-3.5 pb-3.5">
-          <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-stone-300 sm:hidden" />
+        <div className="shrink-0 border-b border-stone-200 bg-white px-5 pt-2.5 pb-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -340,13 +339,13 @@ export const LearnedWordsModal: React.FC<LearnedWordsModalProps> = ({
             </button>
           </div>
         )}
-      </div>
+      </BottomSheet>
 
       <CardEditSheet
         open={Boolean(editingCard)}
         card={editingCard}
         onClose={() => setEditingCard(null)}
       />
-    </div>
+    </>
   );
 };

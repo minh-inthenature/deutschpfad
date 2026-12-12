@@ -3,6 +3,7 @@ import { X, Sparkles, Loader2, AlertCircle } from 'lucide-react';
 import { db } from '../db/database';
 import { addCustomWords } from '../services/customWords';
 import { generateAiWordPack } from '../services/geminiTutor';
+import { BottomSheet } from './BottomSheet';
 
 interface AiWordPackModalProps {
   open: boolean;
@@ -74,14 +75,13 @@ export const AiWordPackModal: React.FC<AiWordPackModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px]"
-      onClick={() => !isGenerating && onClose()}
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      dismissDisabled={isGenerating}
+      backdropClassName="bg-slate-950/55 backdrop-blur-[2px]"
+      sheetClassName="w-full max-w-md rounded-t-3xl bg-paper shadow-2xl pb-safe"
     >
-      <div
-        className="w-full max-w-md rounded-t-3xl bg-paper shadow-2xl pb-safe"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Header */}
         <div className="rounded-t-3xl border-b border-stone-200 bg-white px-5 pt-3 pb-4">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />
@@ -214,7 +214,6 @@ export const AiWordPackModal: React.FC<AiWordPackModalProps> = ({
             )}
           </button>
         </form>
-      </div>
-    </div>
+    </BottomSheet>
   );
 };

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   XCircle,
@@ -40,6 +41,26 @@ import {
 
 type BuilderSubMode = 'tiles' | 'type';
 const UMLAUT_KEYS = ['ä', 'ö', 'ü', 'ß', 'Ä', 'Ö', 'Ü'] as const;
+
+interface TileDragState {
+  source: 'bank' | 'answer';
+  bankIdx: number;
+  answerPos?: number;
+  label: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  clientX: number;
+  clientY: number;
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
+  active: boolean;
+  insertionIndex: number | null;
+}
+
+const DRAG_ACTIVATION_PX = 6;
 
 /** Unbiased Fisher-Yates shuffle for serving fresh random sentence order every session. */
 function fisherYatesShuffle<T>(items: readonly T[]): T[] {
@@ -114,6 +135,20 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   const [tileCorrect, setTileCorrect] = useState(false);
   const [tileMistakeId, setTileMistakeId] = useState<number | null>(null);
   const [tileScore, setTileScore] = useState({ right: 0, total: 0 });
+
+  // Drag-and-drop state for Tile Assembly
+  const [dragState, setDragState] = useState<TileDragState | null>(null);
+  const dragRef = useRef<TileDragState | null>(null);
+  const justDraggedRef = useRef(false);
+  const dropZoneRef = useRef<HTMLDivElement | null>(null);
+  const answerTileRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   // Self-Type Sentence state (Fisher-Yates shuffled on load)
   const [shuffledTypeDeck, setShuffledTypeDeck] = useState<SelfTypeSentenceDrill[]>(() =>
@@ -301,6 +336,194 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
     setTileSubmitted(false);
     setTileCorrect(false);
     setTileMistakeId(null);
+  };
+
+  const computeInsertionIndex = useCallback(
+    (clientX: number, clientY: number): number | null => {
+      const zone = dropZoneRef.current;
+      if (!zone) return null;
+      const zRect = zone.getBoundingClientRect();
+      const pad = 24;
+      if (
+        clientX < zRect.left - pad ||
+        clientX > zRect.right + pad ||
+        clientY < zRect.top - pad ||
+        clientY > zRect.bottom + pad
+      ) {
+        return null;
+      }
+
+      const items: { pos: number; rect: DOMRect }[] = [];
+      for (let pos = 0; pos < pickedIndices.length; pos++) {
+        const el = answerTileRefs.current[pos];
+        if (el) {
+          items.push({ pos, rect: el.getBoundingClientRect() });
+        }
+      }
+      if (items.length === 0) return 0;
+
+      // Group answer tiles into visual rows across wrapped lines
+      const rows: { items: typeof items; top: number; bottom: number; midY: number }[] = [];
+      for (const item of items) {
+        const itemMidY = item.rect.top + item.rect.height / 2;
+        const lastRow = rows[rows.length - 1];
+        if (!lastRow || Math.abs(itemMidY - lastRow.midY) > item.rect.height * 0.6) {
+          rows.push({
+            items: [item],
+            top: item.rect.top,
+            bottom: item.rect.bottom,
+            midY: itemMidY,
+          });
+        } else {
+          lastRow.items.push(item);
+          lastRow.top = Math.min(lastRow.top, item.rect.top);
+          lastRow.bottom = Math.max(lastRow.bottom, item.rect.bottom);
+          lastRow.midY = (lastRow.top + lastRow.bottom) / 2;
+        }
+      }
+
+      if (clientY < rows[0].top) {
+        // Above first row: find horizontal slot in first row
+        const firstRow = rows[0];
+        for (const item of firstRow.items) {
+          if (clientX < item.rect.left + item.rect.width / 2) return item.pos;
+        }
+        return firstRow.items[firstRow.items.length - 1].pos + 1;
+      }
+      if (clientY > rows[rows.length - 1].bottom) {
+        return pickedIndices.length;
+      }
+
+      let targetRow = rows[0];
+      let bestDist = Math.abs(clientY - rows[0].midY);
+      for (let r = 1; r < rows.length; r++) {
+        const d = Math.abs(clientY - rows[r].midY);
+        if (d < bestDist) {
+          bestDist = d;
+          targetRow = rows[r];
+        }
+      }
+
+      for (const item of targetRow.items) {
+        if (clientX < item.rect.left + item.rect.width / 2) {
+          return item.pos;
+        }
+      }
+      return targetRow.items[targetRow.items.length - 1].pos + 1;
+    },
+    [pickedIndices.length],
+  );
+
+  const startTileDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    source: 'bank' | 'answer',
+    bankIdx: number,
+    answerPos?: number,
+  ) => {
+    if (tileSubmitted) return;
+    if (source === 'bank' && pickedIndices.includes(bankIdx)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    dragCleanupRef.current?.();
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const initial: TileDragState = {
+      source,
+      bankIdx,
+      answerPos,
+      label: shuffledTileBank[bankIdx] ?? '',
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      active: false,
+      insertionIndex: null,
+    };
+    dragRef.current = initial;
+
+    const handleMove = (ev: PointerEvent) => {
+      const cur = dragRef.current;
+      if (!cur || ev.pointerId !== cur.pointerId) return;
+
+      if (!cur.active) {
+        const dist = Math.hypot(ev.clientX - cur.startX, ev.clientY - cur.startY);
+        if (dist < DRAG_ACTIVATION_PX) return;
+        justDraggedRef.current = true;
+      }
+
+      ev.preventDefault();
+      const insertionIndex = computeInsertionIndex(ev.clientX, ev.clientY);
+      const next: TileDragState = {
+        ...cur,
+        active: true,
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        insertionIndex,
+      };
+      dragRef.current = next;
+      setDragState(next);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleCancel);
+      dragCleanupRef.current = null;
+    };
+
+    const finishDrag = (ev: PointerEvent, cancelled: boolean) => {
+      const cur = dragRef.current;
+      if (!cur || ev.pointerId !== cur.pointerId) return;
+      cleanup();
+      dragRef.current = null;
+      setDragState(null);
+
+      if (cur.active) {
+        window.setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 0);
+      }
+
+      if (cancelled || !cur.active) return;
+
+      const dropIdx = computeInsertionIndex(ev.clientX, ev.clientY);
+      if (cur.source === 'bank') {
+        if (dropIdx !== null) {
+          setPickedIndices((prev) => {
+            if (prev.includes(cur.bankIdx)) return prev;
+            const next = [...prev];
+            next.splice(dropIdx, 0, cur.bankIdx);
+            return next;
+          });
+        }
+      } else if (cur.answerPos !== undefined) {
+        const fromPos = cur.answerPos;
+        if (dropIdx === null) {
+          setPickedIndices((prev) => prev.filter((_, idx) => idx !== fromPos));
+        } else if (dropIdx !== fromPos && dropIdx !== fromPos + 1) {
+          setPickedIndices((prev) => {
+            const next = [...prev];
+            const [moved] = next.splice(fromPos, 1);
+            const targetIdx = dropIdx > fromPos ? dropIdx - 1 : dropIdx;
+            next.splice(targetIdx, 0, moved);
+            return next;
+          });
+        }
+      }
+    };
+
+    const handleUp = (ev: PointerEvent) => finishDrag(ev, false);
+    const handleCancel = (ev: PointerEvent) => finishDrag(ev, true);
+
+    window.addEventListener('pointermove', handleMove, { passive: false });
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleCancel);
+    dragCleanupRef.current = cleanup;
   };
 
   const insertUmlaut = (ch: string) => {
@@ -586,44 +809,122 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
               </p>
 
               {/* Assembly Drop Zone */}
-              <div className="mt-4 min-h-[76px] rounded-2xl border-2 border-dashed border-stone-300 bg-stone-50 p-3">
+              <div
+                ref={dropZoneRef}
+                className={`mt-4 min-h-[76px] rounded-2xl border-2 border-dashed p-3 transition-colors ${
+                  dragState?.active && dragState.insertionIndex !== null
+                    ? 'border-blue-500 bg-blue-50/50'
+                    : dragState?.active && dragState.source === 'answer' && dragState.insertionIndex === null
+                      ? 'border-amber-400 bg-amber-50/40'
+                      : 'border-stone-300 bg-stone-50'
+                }`}
+              >
                 {pickedIndices.length === 0 ? (
-                  <p className="py-3 text-center text-xs text-stone-400">
-                    Tap word tiles below to construct the German sentence
-                  </p>
+                  dragState?.active && dragState.insertionIndex === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-2.5">
+                      <span className="h-7 w-1 rounded-full bg-blue-600 shadow-xs" />
+                      <span className="text-xs font-bold text-blue-700">Drop word here</span>
+                    </div>
+                  ) : (
+                    <p className="py-3 text-center text-xs text-stone-400">
+                      Tap or drag word tiles below to construct the German sentence
+                    </p>
+                  )
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {pickedIndices.map((bankIdx, pos) => (
-                      <button
-                        key={`${bankIdx}-${pos}`}
-                        type="button"
-                        disabled={tileSubmitted}
-                        onClick={() =>
-                          setPickedIndices((prev) => prev.filter((_, idx) => idx !== pos))
-                        }
-                        className="rounded-xl border border-blue-300 bg-blue-50 px-3 py-1.5 text-sm font-bold text-blue-900 active:scale-95"
-                      >
-                        {shuffledTileBank[bankIdx]}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {pickedIndices.map((bankIdx, pos) => {
+                      const isDraggingThis =
+                        dragState?.active &&
+                        dragState.source === 'answer' &&
+                        dragState.answerPos === pos;
+                      const showBarBefore =
+                        dragState?.active &&
+                        dragState.insertionIndex === pos &&
+                        !(
+                          dragState.source === 'answer' &&
+                          (dragState.answerPos === pos || dragState.answerPos === pos - 1)
+                        );
+                      return (
+                        <React.Fragment key={`${bankIdx}-${pos}`}>
+                          {showBarBefore && (
+                            <span
+                              aria-hidden="true"
+                              className="h-7 w-1 shrink-0 rounded-full bg-blue-600 shadow-xs"
+                            />
+                          )}
+                          <button
+                            ref={(el) => {
+                              answerTileRefs.current[pos] = el;
+                            }}
+                            type="button"
+                            disabled={tileSubmitted}
+                            onPointerDown={(e) => startTileDrag(e, 'answer', bankIdx, pos)}
+                            onClick={() => {
+                              if (justDraggedRef.current) return;
+                              setPickedIndices((prev) => prev.filter((_, idx) => idx !== pos));
+                            }}
+                            className={`rounded-xl border px-3 py-1.5 text-sm font-bold transition select-none ${
+                              tileSubmitted ? '' : 'touch-none cursor-grab active:cursor-grabbing'
+                            } ${
+                              isDraggingThis
+                                ? 'border-dashed border-blue-400 bg-blue-100/40 text-blue-400 opacity-40'
+                                : 'border-blue-300 bg-blue-50 text-blue-900 active:scale-95'
+                            }`}
+                          >
+                            {shuffledTileBank[bankIdx]}
+                          </button>
+                        </React.Fragment>
+                      );
+                    })}
+                    {dragState?.active &&
+                      dragState.insertionIndex === pickedIndices.length &&
+                      !(
+                        dragState.source === 'answer' &&
+                        dragState.answerPos === pickedIndices.length - 1
+                      ) && (
+                        <span
+                          aria-hidden="true"
+                          className="h-7 w-1 shrink-0 rounded-full bg-blue-600 shadow-xs"
+                        />
+                      )}
                   </div>
                 )}
               </div>
+
+              {dragState?.active && dragState.source === 'answer' && dragState.insertionIndex === null && (
+                <p className="mt-1.5 text-center text-[11px] font-semibold text-amber-700">
+                  Release outside the box to return word to bank
+                </p>
+              )}
 
               {/* Shuffled Tile Bank */}
               <div className="mt-4 flex flex-wrap gap-2">
                 {shuffledTileBank.map((tok, idx) => {
                   const used = pickedIndices.includes(idx);
+                  const isDraggingThis =
+                    dragState?.active &&
+                    dragState.source === 'bank' &&
+                    dragState.bankIdx === idx;
                   return (
                     <button
                       key={`${tok}-${idx}`}
                       type="button"
                       disabled={tileSubmitted || used}
-                      onClick={() => setPickedIndices((prev) => [...prev, idx])}
-                      className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition active:scale-95 ${
+                      onPointerDown={(e) => startTileDrag(e, 'bank', idx)}
+                      onClick={() => {
+                        if (justDraggedRef.current) return;
+                        setPickedIndices((prev) => [...prev, idx]);
+                      }}
+                      className={`rounded-xl border px-3.5 py-2 text-sm font-semibold transition select-none ${
+                        tileSubmitted || used
+                          ? ''
+                          : 'touch-none cursor-grab active:cursor-grabbing'
+                      } ${
                         used
                           ? 'border-stone-100 bg-stone-100 text-stone-300'
-                          : 'border-stone-200 bg-white text-slate-900 shadow-2xs'
+                          : isDraggingThis
+                            ? 'scale-95 border-blue-300 bg-blue-50/60 text-blue-400 opacity-45'
+                            : 'border-stone-200 bg-white text-slate-900 shadow-2xs active:scale-95'
                       }`}
                     >
                       {tok}
@@ -631,6 +932,27 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                   );
                 })}
               </div>
+
+              {/* Floating Drag Preview */}
+              {dragState?.active &&
+                createPortal(
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: 'fixed',
+                      left: dragState.clientX - dragState.offsetX,
+                      top: dragState.clientY - dragState.offsetY,
+                      width: dragState.width,
+                      height: dragState.height,
+                      zIndex: 9999,
+                      pointerEvents: 'none',
+                    }}
+                    className="flex scale-105 items-center justify-center rounded-xl border border-blue-500 bg-blue-600 px-3 py-1.5 text-sm font-bold text-white shadow-xl ring-4 ring-blue-500/25"
+                  >
+                    {dragState.label}
+                  </div>,
+                  document.body,
+                )}
 
               {/* Feedback */}
               {tileSubmitted && (

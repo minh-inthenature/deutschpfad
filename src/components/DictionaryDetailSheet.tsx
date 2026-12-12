@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { BottomSheet } from './BottomSheet';
 import {
   X,
   Volume2,
@@ -119,15 +119,14 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 pt-[calc(env(safe-area-inset-top,0px)+12px)] backdrop-blur-[2px]"
-      onClick={onClose}
+  return (
+    <BottomSheet
+      open={Boolean(liveEntry)}
+      onClose={onClose}
+      portal
+      backdropClassName="bg-slate-950/55 pt-[calc(env(safe-area-inset-top,0px)+12px)] backdrop-blur-[2px]"
+      sheetClassName="flex max-h-[calc(100dvh-env(safe-area-inset-top,0px)-12px)] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
     >
-      <div
-        className="flex max-h-[calc(100dvh-env(safe-area-inset-top,0px)-12px)] w-full max-w-md flex-col rounded-t-3xl bg-paper shadow-2xl pb-safe"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Sticky Sheet Header */}
         <div className="shrink-0 rounded-t-3xl border-b border-stone-200 bg-white px-5 pt-3 pb-4">
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />
@@ -462,8 +461,6 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
             </section>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </BottomSheet>
   );
 };
