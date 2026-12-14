@@ -182,7 +182,7 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
             <span className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${posBadgeClass}`}>
               {posLabel}
             </span>
-            {onEditCard && (
+            {onEditCard && vocab.id && vocab.id > 0 && (
               <EditCardIconButton
                 onClick={(e) => {
                   e.stopPropagation();
@@ -295,6 +295,12 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
               {hideEnglish ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             </button>
           </div>
+          {hintLevel >= 1 && cloze.grammarHint && (
+            <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900">
+              <Lightbulb className="h-3 w-3 shrink-0" />
+              Hint: {cloze.grammarHint}
+            </p>
+          )}
         </div>
 
         {/* Input Controls Before Submission */}

@@ -1,4 +1,4 @@
-import type { VocabItem } from '../db/database';
+import type { AiFillQuestion, CefrLevel, PartOfSpeech, VocabItem } from '../db/database';
 import { shuffleArray } from './german';
 
 export interface ContextClozeData {
@@ -12,6 +12,8 @@ export interface ContextClozeData {
   precedingArticle: string | null;
   isInflected: boolean;
   isSeparableSplit: boolean;
+  customDistractors?: string[];
+  grammarHint?: string;
 }
 
 export interface ContextClozeEvalResult {
@@ -325,6 +327,9 @@ export function generateContextClozeChoices(
   cloze: ContextClozeData,
   allVocab: VocabItem[],
 ): string[] {
+  if (cloze.customDistractors && cloze.customDistractors.length >= 3) {
+    return shuffleArray([cloze.expectedAnswer, ...cloze.customDistractors.slice(0, 3)]);
+  }
   const targetLower = cloze.expectedAnswer.toLowerCase();
   const lemmaLower = cloze.lemma.toLowerCase();
 
@@ -451,5 +456,61 @@ export function evaluateContextClozeAnswer(
     isCorrect: false,
     hadRedundantArticle: false,
     normalizedInput: normalized,
+  };
+}
+
+export function buildContextClozeFromAiQuestion(
+  q: AiFillQuestion,
+  linkedVocab?: VocabItem,
+  packLevel: CefrLevel = 'A2',
+  packTitle = 'AI Pack',
+): ContextClozeData | null {
+  const markerIdx = q.sentence.indexOf('___');
+  if (markerIdx === -1 || !q.targetWord.trim()) return null;
+
+  const beforeBlank = q.sentence.slice(0, markerIdx);
+  const afterBlank = q.sentence.slice(markerIdx + 3);
+  const sentenceDe = `${beforeBlank}${q.targetWord}${afterBlank}`;
+  const artMatch = beforeBlank.trimEnd().match(PRECEDING_ARTICLE_RE);
+  const precedingArticle = artMatch ? artMatch[1] : null;
+
+  const posRaw = (q.partOfSpeech ?? '').toLowerCase();
+  const mappedPos: PartOfSpeech =
+    posRaw === 'noun' || posRaw === 'verb' || posRaw === 'adjective' || posRaw === 'phrase'
+      ? posRaw
+      : q.article
+        ? 'noun'
+        : 'phrase';
+
+  const syntheticVocab: VocabItem = linkedVocab ?? {
+    german: q.targetWord,
+    article: q.article || 'none',
+    plural: '—',
+    meaning: q.translation,
+    exampleDe: sentenceDe,
+    exampleEn: q.translation,
+    level: packLevel,
+    topic: packTitle,
+    partOfSpeech: mappedPos,
+    status: 'learning',
+    easeFactor: 2.5,
+    intervalDays: 0,
+    nextReviewAt: Date.now(),
+  };
+
+  return {
+    vocab: syntheticVocab,
+    sentenceDe,
+    sentenceEn: q.translation,
+    beforeBlank,
+    afterBlank,
+    expectedAnswer: q.targetWord,
+    lemma: linkedVocab?.german ?? q.targetWord,
+    precedingArticle,
+    isInflected:
+      (linkedVocab?.german ?? q.targetWord).toLowerCase() !== q.targetWord.toLowerCase(),
+    isSeparableSplit: false,
+    customDistractors: q.distractors,
+    grammarHint: q.hint,
   };
 }

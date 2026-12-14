@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackHandler } from '../context/BackNavigationContext';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -304,6 +305,7 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
   onOpenReference,
 }) => {
   const [lessonTab, setLessonTab] = useState<'rules' | 'test'>('rules');
+  useBackHandler(Boolean(chapter), onClose);
   const [isCompactHeader, setIsCompactHeader] = useState(false);
 
   // 10-question Mastery Test state

@@ -10,6 +10,10 @@ import {
   Info,
   Shuffle,
   Trash2,
+  Layers,
+  Zap,
+  ArrowRight,
+  Trophy,
 } from 'lucide-react';
 import { db, recordStudyActivity, type CefrLevel, type VocabItem } from '../db/database';
 import {
@@ -20,8 +24,10 @@ import {
   speakGerman,
 } from '../utils/german';
 import { AiWordPackModal } from '../components/AiWordPackModal';
+import { BatchSpeedMatch } from '../components/BatchSpeedMatch';
 import { deleteCustomWord } from '../services/customWords';
 import { hasGeminiKey } from '../services/geminiTutor';
+import { useBackHandler } from '../context/BackNavigationContext';
 
 interface LearnViewProps {
   focusWordId?: number | null;
@@ -53,6 +59,27 @@ export const LearnView: React.FC<LearnViewProps> = ({
   const [aiPackToast, setAiPackToast] = useState<string | null>(null);
   const [pinnedFocusId, setPinnedFocusId] = useState<number | null>(focusWordId ?? null);
   const touchStartXRef = useRef<number | null>(null);
+
+  // Micro-Batch Mode state
+  const [learnMode, setLearnMode] = useState<'deck' | 'batch'>('deck');
+  const [batchSize, setBatchSize] = useState<5 | 6 | 7>(6);
+  const [batchStep, setBatchStep] = useState<
+    'expose' | 'match' | 'retry-expose' | 'retry-match' | 'done'
+  >('expose');
+  const [batchWords, setBatchWords] = useState<VocabItem[]>([]);
+  const [retryWords, setRetryWords] = useState<VocabItem[]>([]);
+  const [batchCardIdx, setBatchCardIdx] = useState(0);
+  const [batchAutoSpeak, setBatchAutoSpeak] = useState(true);
+  const [batchSummary, setBatchSummary] = useState<{ committed: number; missedRound1: number }>({
+    committed: 0,
+    missedRound1: 0,
+  });
+
+  useBackHandler(learnMode === 'batch', () => setLearnMode('deck'));
+  useBackHandler(
+    learnMode === 'batch' && (batchStep === 'match' || batchStep === 'retry-match'),
+    () => setBatchStep('expose'),
+  );
 
   useEffect(() => {
     const syncKey = () => setAiAvailable(hasGeminiKey());
@@ -131,30 +158,136 @@ export const LearnView: React.FC<LearnViewProps> = ({
   }, [initialLevel, onClearInitialLevel]);
 
   const safeIndex = sessionDeck.length > 0 ? Math.min(cardIndex, sessionDeck.length - 1) : 0;
-  const currentCard: VocabItem | undefined = sessionDeck[safeIndex];
+  const currentCard: VocabItem | undefined =
+    learnMode === 'batch'
+      ? batchStep === 'retry-expose'
+        ? retryWords[Math.min(batchCardIdx, Math.max(0, retryWords.length - 1))]
+        : batchWords[Math.min(batchCardIdx, Math.max(0, batchWords.length - 1))]
+      : sessionDeck[safeIndex];
+
+  const startNewBatch = (sizeOverride?: 5 | 6 | 7, lvlOverride?: 'ALL' | CefrLevel, topicOverride?: string) => {
+    const targetSize = sizeOverride ?? batchSize;
+    const lvl = lvlOverride ?? levelFilter;
+    const topic = topicOverride ?? topicFilter;
+    const sourceList = allVocabRef.current.length > 0 ? allVocabRef.current : (allVocab ?? []);
+    const candidates = sourceList.filter((w) => {
+      if (w.status !== 'new') return false;
+      if (lvl !== 'ALL' && w.level !== lvl) return false;
+      if (topic !== 'ALL' && w.topic !== topic) return false;
+      return true;
+    });
+    const picked = shuffleArray(candidates).slice(0, targetSize);
+    setBatchWords(picked);
+    setRetryWords([]);
+    setBatchCardIdx(0);
+    setBatchStep('expose');
+    setBatchSummary({ committed: 0, missedRound1: 0 });
+  };
+
+  useEffect(() => {
+    if (
+      learnMode === 'batch' &&
+      (batchStep === 'expose' || batchStep === 'retry-expose') &&
+      batchAutoSpeak &&
+      currentCard
+    ) {
+      void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german));
+    }
+  }, [learnMode, batchStep, batchCardIdx, batchAutoSpeak, currentCard?.id]);
+
+  const commitBatchWords = async (wordsToCommit: VocabItem[], missedRound1Count: number) => {
+    const now = Date.now();
+    const ids = wordsToCommit
+      .map((w) => w.id)
+      .filter((id): id is number => typeof id === 'number');
+    if (ids.length > 0) {
+      await db.transaction('rw', db.vocab, async () => {
+        for (const id of ids) {
+          await db.vocab.update(id, {
+            status: 'learning',
+            intervalDays: 0,
+            nextReviewAt: now,
+          });
+        }
+      });
+      await recordStudyActivity({ wordsLearned: ids.length, minutesStudied: 1 });
+    }
+    setBatchSummary({ committed: ids.length, missedRound1: missedRound1Count });
+    setBatchStep('done');
+  };
+
+  const handleBatchMatchComplete = (missedIds: number[]) => {
+    if (batchStep === 'match') {
+      if (missedIds.length > 0) {
+        const missed = batchWords.filter((w) => w.id !== undefined && missedIds.includes(w.id));
+        if (missed.length > 0) {
+          setRetryWords(missed);
+          setBatchCardIdx(0);
+          setBatchSummary((p) => ({ ...p, missedRound1: missed.length }));
+          setBatchStep('retry-expose');
+          return;
+        }
+      }
+      void commitBatchWords(batchWords, 0);
+    } else if (batchStep === 'retry-match') {
+      void commitBatchWords(batchWords, batchSummary.missedRound1);
+    }
+  };
 
   const handleSelectLevel = (lvl: 'ALL' | CefrLevel) => {
     setLevelFilter(lvl);
     setTopicFilter('ALL');
     setCardIndex(0);
+    if (learnMode === 'batch') {
+      startNewBatch(batchSize, lvl, 'ALL');
+    }
   };
 
   const handleSelectTopic = (topic: string) => {
     setTopicFilter(topic);
     setCardIndex(0);
+    if (learnMode === 'batch') {
+      startNewBatch(batchSize, levelFilter, topic);
+    }
   };
 
   const handleShuffle = () => {
     setShuffleSeed((prev) => prev + 1);
     setCardIndex(0);
+    if (learnMode === 'batch') {
+      startNewBatch();
+    }
   };
 
   const goPrev = () => {
+    if (learnMode === 'batch') {
+      setBatchCardIdx((prev) => Math.max(0, prev - 1));
+      return;
+    }
     if (sessionDeck.length <= 1) return;
     setCardIndex((prev) => (prev <= 0 ? sessionDeck.length - 1 : prev - 1));
   };
 
   const goNext = () => {
+    if (learnMode === 'batch') {
+      const activeList = batchStep === 'retry-expose' ? retryWords : batchWords;
+      if (batchCardIdx < activeList.length - 1) {
+        setBatchCardIdx((prev) => prev + 1);
+      } else if (batchStep === 'expose') {
+        if (batchWords.length >= 2) {
+          setBatchStep('match');
+        } else {
+          void commitBatchWords(batchWords, 0);
+        }
+      } else if (batchStep === 'retry-expose') {
+        if (retryWords.length >= 2) {
+          setBatchStep('retry-match');
+        } else {
+          void commitBatchWords(batchWords, batchSummary.missedRound1);
+        }
+      }
+      return;
+    }
     if (sessionDeck.length <= 1) return;
     setCardIndex((prev) => (prev >= sessionDeck.length - 1 ? 0 : prev + 1));
   };
@@ -241,6 +374,57 @@ export const LearnView: React.FC<LearnViewProps> = ({
         </div>
       </header>
 
+      {/* Mode Toggle: Deck vs Micro-Batch */}
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="grid flex-1 grid-cols-2 gap-1 rounded-2xl border border-stone-200 bg-stone-100 p-1">
+          <button
+            type="button"
+            onClick={() => setLearnMode('deck')}
+            className={`flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-bold transition ${
+              learnMode === 'deck' ? 'bg-white text-slate-950 shadow-xs' : 'text-stone-600'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            Deck View
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLearnMode('batch');
+              startNewBatch();
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-bold transition ${
+              learnMode === 'batch' ? 'bg-white text-slate-950 shadow-xs' : 'text-stone-600'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5 text-amber-500" />
+            Batch ({batchSize})
+          </button>
+        </div>
+
+        {learnMode === 'batch' && (
+          <div className="flex items-center gap-1 rounded-2xl border border-stone-200 bg-white p-1">
+            {([5, 6, 7] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => {
+                  setBatchSize(sz);
+                  startNewBatch(sz);
+                }}
+                className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition ${
+                  batchSize === sz
+                    ? 'bg-slate-950 text-white'
+                    : 'text-stone-500 hover:text-slate-900'
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* CEFR Level Bar */}
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
@@ -271,7 +455,13 @@ export const LearnView: React.FC<LearnViewProps> = ({
             <Shuffle className="h-3.5 w-3.5" />
           </button>
           <span className="whitespace-nowrap text-xs font-bold text-stone-500 tabular-nums">
-            {sessionDeck.length > 0 ? `${safeIndex + 1} / ${sessionDeck.length}` : '0 words'}
+            {learnMode === 'batch'
+              ? batchWords.length > 0
+                ? `${Math.min(batchCardIdx + 1, (batchStep === 'retry-expose' ? retryWords : batchWords).length)} / ${(batchStep === 'retry-expose' ? retryWords : batchWords).length}`
+                : '0 words'
+              : sessionDeck.length > 0
+                ? `${safeIndex + 1} / ${sessionDeck.length}`
+                : '0 words'}
           </span>
         </div>
       </div>
@@ -324,8 +514,87 @@ export const LearnView: React.FC<LearnViewProps> = ({
         </div>
       )}
 
-      {/* Swipeable Flashcard */}
-      {currentCard ? (
+      {/* ==================== MICRO-BATCH STEP HEADER & MATCH / DONE VIEWS ==================== */}
+      {learnMode === 'batch' && (batchStep === 'match' || batchStep === 'retry-match') ? (
+        <BatchSpeedMatch
+          words={batchStep === 'retry-match' ? retryWords : batchWords}
+          round={batchStep === 'retry-match' ? 2 : 1}
+          onComplete={handleBatchMatchComplete}
+          onExit={() => setLearnMode('deck')}
+        />
+      ) : learnMode === 'batch' && batchStep === 'done' ? (
+        <div className="rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+            <Trophy className="h-7 w-7" />
+          </div>
+          <h2 className="font-editorial mt-4 text-xl font-bold text-slate-950">
+            Batch Committed!
+          </h2>
+          <p className="mt-1.5 text-sm text-stone-600">
+            {batchSummary.committed} {batchSummary.committed === 1 ? 'word' : 'words'} moved into
+            your FSRS review queue
+            {batchSummary.missedRound1 > 0
+              ? ` · ${batchSummary.missedRound1} looped for extra recall`
+              : ' with 100% Speed Match accuracy'}
+            .
+          </p>
+          <div className="mt-5 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => startNewBatch()}
+              className="w-full rounded-2xl bg-slate-950 py-3.5 text-sm font-bold text-white shadow-xs active:scale-[0.98]"
+            >
+              Start Next Batch ({batchSize})
+            </button>
+            <button
+              type="button"
+              onClick={() => setLearnMode('deck')}
+              className="w-full rounded-2xl border border-stone-200 bg-stone-50 py-3 text-xs font-bold text-slate-700 active:scale-[0.98]"
+            >
+              Return to Deck View
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {learnMode === 'batch' && currentCard && (
+            <div className="mb-3 rounded-2xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-900">
+                  {batchStep === 'retry-expose'
+                    ? `Retry Review · ${batchCardIdx + 1} / ${retryWords.length}`
+                    : `Step 1 · Expose (${batchCardIdx + 1} / ${batchWords.length})`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBatchAutoSpeak((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold transition ${
+                    batchAutoSpeak
+                      ? 'bg-blue-800 text-white'
+                      : 'border border-blue-200 bg-white text-blue-800'
+                  }`}
+                >
+                  <Volume2 className="h-3 w-3" />
+                  Auto-Speak {batchAutoSpeak ? 'On' : 'Off'}
+                </button>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                <div
+                  className="h-full rounded-full bg-blue-700 transition-[width] duration-200"
+                  style={{
+                    width: `${Math.round(
+                      ((batchCardIdx + 1) /
+                        Math.max(1, (batchStep === 'retry-expose' ? retryWords : batchWords).length)) *
+                        100,
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Swipeable Flashcard */}
+          {currentCard ? (
         <div className="space-y-4">
           <div
             onTouchStart={handleTouchStart}
@@ -469,46 +738,103 @@ export const LearnView: React.FC<LearnViewProps> = ({
           </div>
 
           {/* Primary Action + Swipe/Tap Navigation */}
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => void handleStartPracticing(currentCard)}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.98]"
-            >
-              {currentCard.status === 'new' ? (
-                <>
-                  <Sparkles className="h-4 w-4 text-amber-400" />
-                  Start Practicing
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  In Review Deck · Practice Again
-                </>
-              )}
-            </button>
+          {learnMode === 'batch' ? (
+            <div className="space-y-2.5">
+              {(() => {
+                const activeList = batchStep === 'retry-expose' ? retryWords : batchWords;
+                const isLastInBatch = batchCardIdx >= activeList.length - 1;
+                return (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-800 py-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.98]"
+                  >
+                    {!isLastInBatch ? (
+                      <>
+                        Next Word
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    ) : batchStep === 'retry-expose' && retryWords.length < 2 ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        Confirm &amp; Commit Batch
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4 text-amber-300" />
+                        Start Speed Match ({activeList.length})
+                      </>
+                    )}
+                  </button>
+                );
+              })()}
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={goPrev}
-                disabled={sessionDeck.length <= 1}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Previous
-              </button>
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={sessionDeck.length <= 1}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
-              >
-                Skip / Next
-                <ChevronRight className="h-4 w-4" />
-              </button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  disabled={batchCardIdx <= 0}
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void speakGerman(
+                      formatWordWithArticle(currentCard.article, currentCard.german),
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98]"
+                >
+                  <Volume2 className="h-4 w-4" />
+                  Hear Word
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => void handleStartPracticing(currentCard)}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.98]"
+              >
+                {currentCard.status === 'new' ? (
+                  <>
+                    <Sparkles className="h-4 w-4 text-amber-400" />
+                    Start Practicing
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    In Review Deck · Practice Again
+                  </>
+                )}
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  disabled={sessionDeck.length <= 1}
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={sessionDeck.length <= 1}
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
+                >
+                  Skip / Next
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-xs">
@@ -537,6 +863,8 @@ export const LearnView: React.FC<LearnViewProps> = ({
             </button>
           )}
         </div>
+      )}
+        </>
       )}
 
       <AiWordPackModal

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackHandler } from '../context/BackNavigationContext';
 import {
   ArrowLeft,
   BookMarked,
@@ -331,6 +332,8 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
   onOpenReference,
 }) => {
   const [readerTab, setReaderTab] = useState<'read' | 'quiz'>('read');
+  useBackHandler(Boolean(subChapter), onClose);
+  useBackHandler(Boolean(subChapter) && readerTab === 'quiz', () => setReaderTab('read'));
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {

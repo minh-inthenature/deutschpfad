@@ -1,4 +1,11 @@
-import type { CefrLevel } from '../db/database';
+import {
+  db,
+  type AiFillQuestion,
+  type AiQuestionPack,
+  type CefrLevel,
+  type GermanArticle,
+  type VocabItem,
+} from '../db/database';
 import type { TileSentenceDrill } from '../data/sentenceDrills';
 import type { CustomWordInput } from './customWords';
 
@@ -529,4 +536,186 @@ Return ONLY a valid JSON object matching this exact schema:
     partOfSpeech,
     isCustom: true,
   };
+}
+
+export async function generateAiMnemonic(params: {
+  german: string;
+  article?: GermanArticle;
+  meaning: string;
+  meaningVi?: string;
+  partOfSpeech?: string;
+  level?: CefrLevel;
+}): Promise<string> {
+  const fullWord =
+    params.article && params.article !== 'none'
+      ? `${params.article} ${params.german}`
+      : params.german;
+
+  const prompt = `You are a concise, creative German memory coach for English/Vietnamese learners.
+Create a memorable, punchy mnemonic for this difficult German vocabulary item:
+- Word: "${fullWord}" (${params.partOfSpeech ?? 'word'}, ${params.level ?? 'A2'})
+- Meaning: "${params.meaning}"${params.meaningVi ? ` / Vietnamese: "${params.meaningVi}"` : ''}
+
+Include ONLY 2 short lines in plain text (no markdown headers or asterisks):
+1) Keyword Hook: A short English/Vietnamese phonetic-visual keyword image linking the German sound${params.article && params.article !== 'none' ? ` + "${params.article}" gender cue` : ''} to its meaning.
+2) Collocations: 1-2 high-frequency natural German phrases using the word (with short English gloss).
+Keep the entire reply under 240 characters.`;
+
+  const text = await callGeminiGenerateContent({
+    prompt,
+    responseMimeType: 'text/plain',
+    temperature: 0.5,
+    timeoutMs: 16000,
+  });
+
+  return text.trim();
+}
+
+export async function generateAiQuestionPack(params: {
+  words: VocabItem[];
+  count: 10 | 15;
+  level: 'A0' | 'A1' | 'A2' | 'B1' | 'ALL';
+  difficulty: 'standard' | 'tricky';
+  sourceType: 'mistakes' | 'due' | 'topic' | 'custom';
+  topicLabel?: string;
+}): Promise<AiQuestionPack> {
+  if (params.words.length === 0) {
+    throw new Error('No vocabulary words available for this source.');
+  }
+
+  const sampledWords = params.words.slice(0, params.count);
+  const wordSpecs = sampledWords.map((w, idx) => ({
+    index: idx,
+    vocabId: w.id ?? idx,
+    german: w.german,
+    article: w.article === 'none' ? '' : w.article,
+    partOfSpeech: w.partOfSpeech,
+    level: w.level,
+    meaning: w.meaning,
+    doNotCopySentence: w.exampleDe || '',
+  }));
+
+  const targetLevelLabel = params.level === 'ALL' ? 'A1-B1 (match each word level)' : params.level;
+  const difficultyRule =
+    params.difficulty === 'tricky'
+      ? 'TRICKY mode: Make the 3 distractors confusable near-synonyms, false friends, or inflection/case/prefix traps in the same part of speech.'
+      : 'STANDARD mode: Make the 3 distractors plausible same-category German words in the same part of speech (e.g., for Mantel -> Pullover, Schal, Anzug).';
+
+  const prompt = `Generate exactly ${params.count} German Context Fill (cloze) questions as a JSON array.
+Target CEFR Level: ${targetLevelLabel}.
+${difficultyRule}
+
+Input words (cycle or expand naturally if fewer than ${params.count} words are provided):
+${JSON.stringify(wordSpecs)}
+
+Rules for EVERY item:
+1. Write a BRAND-NEW, natural German sentence at the target CEFR level. Do NOT copy or paraphrase "doNotCopySentence".
+2. Replace the exact inflected target word in the sentence with "___" (exactly three underscores, appearing once). Keep any preceding article (der/die/das/den/dem/ein/eine...) outside the blank as a cue.
+3. "targetWord" must be the exact German word (with proper capitalization and inflection, without leading article) that fits "___".
+4. "distractors" must be an array of EXACTLY 3 unique German words distinct from "targetWord" and from each other.
+5. "translation" must be a natural English translation of the complete sentence.
+6. "hint" should be a short grammar cue (e.g., "Akkusativ, maskulin" or "Partizip II").
+
+Return ONLY a valid JSON array of objects with schema:
+{
+  "vocabId": number | string,
+  "targetWord": string,
+  "article": "der" | "die" | "das" | "",
+  "partOfSpeech": string,
+  "sentence": string,
+  "translation": string,
+  "distractors": [string, string, string],
+  "hint": string
+}`;
+
+  const raw = await callGeminiGenerateContent({
+    prompt,
+    responseMimeType: 'application/json',
+    temperature: 0.4,
+    timeoutMs: 35000,
+  });
+
+  const parsed = JSON.parse(stripJsonFences(raw)) as unknown;
+  const arr = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { questions?: unknown[] }).questions)
+      ? (parsed as { questions: unknown[] }).questions
+      : null;
+
+  if (!arr || arr.length === 0) {
+    throw new Error('AI returned an invalid question pack format.');
+  }
+
+  const validQuestions: AiFillQuestion[] = [];
+  for (let i = 0; i < arr.length; i++) {
+    const item = arr[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+
+    const targetWord = typeof obj.targetWord === 'string' ? obj.targetWord.trim() : '';
+    const sentence = typeof obj.sentence === 'string' ? obj.sentence.trim() : '';
+    const translation = typeof obj.translation === 'string' ? obj.translation.trim() : '';
+    const rawDistractors = Array.isArray(obj.distractors) ? obj.distractors : [];
+
+    if (!targetWord || !sentence.includes('___') || !translation) continue;
+
+    const uniqueDistractors: string[] = [];
+    const seen = new Set<string>([targetWord.toLowerCase()]);
+    for (const d of rawDistractors) {
+      if (typeof d !== 'string') continue;
+      const trimmed = d.trim();
+      if (!trimmed || seen.has(trimmed.toLowerCase())) continue;
+      seen.add(trimmed.toLowerCase());
+      uniqueDistractors.push(trimmed);
+      if (uniqueDistractors.length === 3) break;
+    }
+
+    if (uniqueDistractors.length < 3) continue;
+
+    const artRaw = typeof obj.article === 'string' ? obj.article.trim().toLowerCase() : '';
+    const article: AiFillQuestion['article'] =
+      artRaw === 'der' || artRaw === 'die' || artRaw === 'das' ? artRaw : '';
+
+    validQuestions.push({
+      id: `aiq-${Date.now()}-${i}`,
+      vocabId:
+        typeof obj.vocabId === 'number' || typeof obj.vocabId === 'string'
+          ? obj.vocabId
+          : sampledWords[i % sampledWords.length]?.id,
+      targetWord,
+      article,
+      partOfSpeech: typeof obj.partOfSpeech === 'string' ? obj.partOfSpeech.trim() : undefined,
+      sentence,
+      translation,
+      distractors: [uniqueDistractors[0], uniqueDistractors[1], uniqueDistractors[2]],
+      hint: typeof obj.hint === 'string' && obj.hint.trim() ? obj.hint.trim() : undefined,
+    });
+  }
+
+  if (validQuestions.length === 0) {
+    throw new Error('No valid Context Fill questions passed validation. Please try again.');
+  }
+
+  const sourceTitle =
+    params.sourceType === 'mistakes'
+      ? 'Mistakes Rescue'
+      : params.sourceType === 'due'
+        ? 'Due Today'
+        : params.topicLabel && params.topicLabel !== 'ALL'
+          ? params.topicLabel
+          : params.level === 'ALL'
+            ? 'Mixed CEFR'
+            : `${params.level} Mix`;
+
+  const pack: AiQuestionPack = {
+    title: `${sourceTitle} (${validQuestions.length}${params.difficulty === 'tricky' ? ' · Tricky' : ''})`,
+    sourceType: params.sourceType,
+    level: params.level,
+    difficulty: params.difficulty,
+    createdAt: Date.now(),
+    questions: validQuestions,
+  };
+
+  const id = await db.aiQuestionPacks.add(pack);
+  return { ...pack, id: Number(id) };
 }

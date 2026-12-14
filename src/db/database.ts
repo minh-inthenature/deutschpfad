@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { createEmptyCard, fsrs, Rating, State, type Card } from 'ts-fsrs';
 import { computeNextGrammarInterval } from '../utils/grammarReview';
 
 export type CefrLevel = 'A0' | 'A1' | 'A2' | 'B1';
@@ -89,6 +90,13 @@ export interface VocabItem {
   easeFactor: number;
   intervalDays: number;
   nextReviewAt: number;
+  lapses?: number;
+  isLeech?: boolean;
+  fsrsStability?: number;
+  fsrsDifficulty?: number;
+  fsrsReps?: number;
+  fsrsState?: number;
+  fsrsLastReview?: number;
 }
 
 export type SeedVocabInput = Omit<
@@ -216,6 +224,28 @@ export interface GrammarProgress {
   lastReadAt: number;
 }
 
+export interface AiFillQuestion {
+  id: string;
+  vocabId?: string | number;
+  targetWord: string;
+  article?: 'der' | 'die' | 'das' | '';
+  partOfSpeech?: string;
+  sentence: string;
+  translation: string;
+  distractors: [string, string, string];
+  hint?: string;
+}
+
+export interface AiQuestionPack {
+  id?: number;
+  title: string;
+  sourceType: 'mistakes' | 'due' | 'topic' | 'custom';
+  level: 'A0' | 'A1' | 'A2' | 'B1' | 'ALL';
+  difficulty: 'standard' | 'tricky';
+  createdAt: number;
+  questions: AiFillQuestion[];
+}
+
 export class DeutschPfadDB extends Dexie {
   vocab!: EntityTable<VocabItem, 'id'>;
   milestones!: EntityTable<Milestone, 'id'>;
@@ -227,6 +257,7 @@ export class DeutschPfadDB extends Dexie {
   listeningLessons!: EntityTable<ListeningLesson, 'id'>;
   grammarBookProgress!: EntityTable<GrammarBookProgress, 'subChapterId'>;
   grammarProgress!: EntityTable<GrammarProgress, 'chapterId'>;
+  aiQuestionPacks!: EntityTable<AiQuestionPack, 'id'>;
 
   constructor() {
     super('DeutschPfadDB');
@@ -330,6 +361,34 @@ export class DeutschPfadDB extends Dexie {
       grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
       grammarProgress: '&chapterId, isStudied, bestScore, nextReviewAt, lastReadAt',
     });
+
+    this.version(10)
+      .stores({
+        vocab: '++id, german, level, topic, partOfSpeech, status, nextReviewAt, isLeech',
+        milestones: '++id, &code, level, orderIndex, isUnlocked, completed',
+        studyLogs: '&date',
+        mistakeLogs: '++id, vocabId, mistakeType, status, updatedAt',
+        dictionary: '++id, german, partOfSpeech, level, isFavorite, *searchAliases',
+        dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
+        recentLookups: '++id, &dictId, lookedUpAt',
+        listeningLessons: '++id, &cacheKey, level, createdAt',
+        grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
+        grammarProgress: '&chapterId, isStudied, bestScore, nextReviewAt, lastReadAt',
+        aiQuestionPacks: '++id, sourceType, level, createdAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('vocab')
+          .toCollection()
+          .modify((item: Partial<VocabItem>) => {
+            const lapses = item.lapses ?? 0;
+            item.lapses = lapses;
+            item.isLeech = lapses >= 3;
+            if (item.fsrsStability === undefined && (item.intervalDays ?? 0) > 0) {
+              item.fsrsStability = item.intervalDays;
+            }
+          });
+      });
   }
 }
 
@@ -385,11 +444,12 @@ export async function logMistake(input: {
   prompt?: string;
   explanation?: string;
   grammarSubType?: MistakeType;
+  incrementVocabLapse?: boolean;
 }): Promise<number> {
   const now = Date.now();
   const normalizedTitle = input.itemTitle.trim();
 
-  return db.transaction('rw', db.mistakeLogs, async () => {
+  return db.transaction('rw', [db.mistakeLogs, db.vocab], async () => {
     const candidates = await db.mistakeLogs
       .where('mistakeType')
       .equals(input.mistakeType)
@@ -410,6 +470,17 @@ export async function logMistake(input: {
       ...(input.explanation !== undefined ? { explanation: input.explanation } : {}),
       ...(input.grammarSubType !== undefined ? { grammarSubType: input.grammarSubType } : {}),
     };
+
+    if (input.vocabId !== null && input.incrementVocabLapse !== false) {
+      const vocabRow = await db.vocab.get(input.vocabId);
+      if (vocabRow) {
+        const nextLapses = (vocabRow.lapses ?? 0) + 1;
+        await db.vocab.update(input.vocabId, {
+          lapses: nextLapses,
+          isLeech: nextLapses >= 3,
+        });
+      }
+    }
 
     if (existing?.id) {
       await db.mistakeLogs.update(existing.id, {
@@ -622,55 +693,149 @@ export async function addDictionaryEntryToStudyDeck(entry: DictionaryEntry): Pro
 
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
 
+const fsrsScheduler = fsrs({
+  enable_fuzz: false,
+  enable_short_term: true,
+});
+
+function toFsrsCard(item: VocabItem, now: number): Card {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  if (
+    item.fsrsStability !== undefined &&
+    item.fsrsDifficulty !== undefined &&
+    item.fsrsState !== undefined
+  ) {
+    return {
+      due: new Date(item.nextReviewAt || now),
+      stability: Math.max(0.1, item.fsrsStability),
+      difficulty: Math.min(10, Math.max(1, item.fsrsDifficulty)),
+      scheduled_days: Math.max(0, item.intervalDays || 0),
+      learning_steps: 0,
+      reps: item.fsrsReps ?? 1,
+      lapses: item.lapses ?? 0,
+      state: item.fsrsState as State,
+      last_review: item.fsrsLastReview ? new Date(item.fsrsLastReview) : undefined,
+    };
+  }
+
+  if (item.status !== 'new' && (item.intervalDays || 0) > 0) {
+    const days = Math.max(1, item.intervalDays);
+    return {
+      due: new Date(item.nextReviewAt || now),
+      stability: days,
+      difficulty: 5.5,
+      scheduled_days: days,
+      learning_steps: 0,
+      reps: Math.max(1, Math.round(Math.log2(days + 1)) + 1),
+      lapses: item.lapses ?? 0,
+      state: State.Review,
+      last_review: new Date((item.nextReviewAt || now) - days * DAY_MS),
+    };
+  }
+
+  const empty = createEmptyCard(new Date(now));
+  return {
+    ...empty,
+    lapses: item.lapses ?? 0,
+  };
+}
+
 export function computeSm2Update(
   item: VocabItem,
   rating: ReviewRating,
   now: number = Date.now(),
-): Pick<VocabItem, 'easeFactor' | 'intervalDays' | 'nextReviewAt' | 'status'> {
+): Pick<
+  VocabItem,
+  | 'easeFactor'
+  | 'intervalDays'
+  | 'nextReviewAt'
+  | 'status'
+  | 'lapses'
+  | 'isLeech'
+  | 'fsrsStability'
+  | 'fsrsDifficulty'
+  | 'fsrsReps'
+  | 'fsrsState'
+  | 'fsrsLastReview'
+> {
   const DAY_MS = 24 * 60 * 60 * 1000;
-  let easeFactor = item.easeFactor || 2.5;
-  let intervalDays = item.intervalDays || 0;
+  const MIN_MS = 60 * 1000;
+  const card = toFsrsCard(item, now);
+  const preview = fsrsScheduler.repeat(card, new Date(now));
 
-  if (rating === 'again') {
-    intervalDays = 0;
-    easeFactor = Math.max(1.3, Number((easeFactor - 0.2).toFixed(2)));
-    return {
-      easeFactor,
-      intervalDays,
-      nextReviewAt: now + 10 * 60 * 1000, // 10 minutes
-      status: 'learning',
-    };
-  }
+  const againRec = preview[Rating.Again];
+  const hardRec = preview[Rating.Hard];
+  const goodRec = preview[Rating.Good];
+  const easyRec = preview[Rating.Easy];
 
-  if (rating === 'hard') {
-    intervalDays = intervalDays === 0 ? 1 : Math.max(1, Math.round(intervalDays * 1.2));
-    easeFactor = Math.max(1.3, Number((easeFactor - 0.15).toFixed(2)));
-  } else if (rating === 'good') {
-    if (intervalDays === 0) {
-      intervalDays = 1;
-    } else if (intervalDays === 1) {
-      intervalDays = 6;
-    } else {
-      intervalDays = Math.round(intervalDays * easeFactor);
-    }
+  const rawAgainMs = againRec.card.due.getTime();
+  const rawHardMs = hardRec.card.due.getTime();
+  const rawGoodMs = goodRec.card.due.getTime();
+  const rawEasyMs = easyRec.card.due.getTime();
+
+  // Enforce strict monotonic ordering: Again < Hard < Good < Easy
+  const againMs = Math.max(now + MIN_MS, Math.min(rawAgainMs, now + 10 * MIN_MS));
+  const rawGoodDays = Math.max(1, Math.round((rawGoodMs - now) / DAY_MS));
+
+  let hardDays: number;
+  let hardMs: number;
+  const goodDays = rawGoodDays;
+  const goodMs = now + goodDays * DAY_MS;
+
+  if (goodDays <= 1) {
+    hardDays = 0;
+    hardMs = Math.max(againMs + 5 * MIN_MS, Math.min(rawHardMs, now + 12 * 60 * 60 * 1000));
   } else {
-    // easy
-    if (intervalDays === 0) {
-      intervalDays = 4;
-    } else {
-      intervalDays = Math.round(intervalDays * easeFactor * 1.3);
-    }
-    easeFactor = Number((easeFactor + 0.15).toFixed(2));
+    const rawHardDays = Math.round((rawHardMs - now) / DAY_MS);
+    hardDays = Math.max(1, Math.min(rawHardDays, goodDays - 1));
+    hardMs = now + hardDays * DAY_MS;
   }
 
-  const status: VocabStatus = intervalDays >= 14 ? 'mastered' : 'learning';
+  const rawEasyDays = Math.max(goodDays + 1, Math.round((rawEasyMs - now) / DAY_MS));
+  const easyDays = (item.intervalDays || 0) === 0 ? Math.max(4, rawEasyDays) : rawEasyDays;
+  const easyMs = now + easyDays * DAY_MS;
+
+  const chosen =
+    rating === 'again'
+      ? { rec: againRec, days: 0, dueMs: againMs }
+      : rating === 'hard'
+        ? { rec: hardRec, days: hardDays, dueMs: hardMs }
+        : rating === 'good'
+          ? { rec: goodRec, days: goodDays, dueMs: goodMs }
+          : { rec: easyRec, days: easyDays, dueMs: easyMs };
+
+  const prevLapses = item.lapses ?? 0;
+  const nextLapses = rating === 'again' ? prevLapses + 1 : prevLapses;
+  const isLeech = nextLapses >= 3;
+  const nextStatus: VocabStatus =
+    rating === 'again' ? 'learning' : chosen.days >= 14 ? 'mastered' : 'learning';
+
+  const baseEase = item.easeFactor || 2.5;
+  const nextEase =
+    rating === 'again'
+      ? Math.max(1.3, Number((baseEase - 0.2).toFixed(2)))
+      : rating === 'hard'
+        ? Math.max(1.3, Number((baseEase - 0.15).toFixed(2)))
+        : rating === 'easy'
+          ? Number((baseEase + 0.15).toFixed(2))
+          : baseEase;
+
   return {
-    easeFactor,
-    intervalDays,
-    nextReviewAt: now + intervalDays * DAY_MS,
-    status,
+    easeFactor: nextEase,
+    intervalDays: chosen.days,
+    nextReviewAt: chosen.dueMs,
+    status: nextStatus,
+    lapses: nextLapses,
+    isLeech,
+    fsrsStability: Number(chosen.rec.card.stability.toFixed(4)),
+    fsrsDifficulty: Number(chosen.rec.card.difficulty.toFixed(4)),
+    fsrsReps: chosen.rec.card.reps,
+    fsrsState: chosen.rec.card.state,
+    fsrsLastReview: now,
   };
 }
+
+export const computeSrsUpdate = computeSm2Update;
 
 export async function markBookSubChapterOpened(
   subChapterId: string,

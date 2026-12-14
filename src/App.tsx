@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db/database';
 import { seedDatabaseIfNeeded } from './db/seed';
 import { BottomNav, type TabId } from './components/BottomNav';
+import { BackNavigationProvider } from './context/BackNavigationContext';
 import { ReferenceModal } from './components/ReferenceModal';
 import { MistakeNotebookModal } from './components/MistakeNotebookModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -148,7 +149,8 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-dvh w-full bg-[#f1efe9]">
+    <BackNavigationProvider activeTab={activeTab} onGoHome={() => setActiveTab('home')}>
+      <div className="min-h-dvh w-full bg-[#f1efe9]">
       {/* Opaque top safe-area barrier so scrolled/shifted content never bleeds under status bar */}
       <div
         aria-hidden="true"
@@ -243,6 +245,7 @@ export const App: React.FC = () => {
         />
       </div>
     </div>
+    </BackNavigationProvider>
   );
 };
 

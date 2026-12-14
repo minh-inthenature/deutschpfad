@@ -13,6 +13,8 @@ import {
   RotateCcw,
   Sparkles,
   Volume2,
+  Flame,
+  Loader2,
 } from 'lucide-react';
 import {
   db,
@@ -37,6 +39,8 @@ import { CardEditSheet } from './CardEditSheet';
 import { GrammarQuestionCard } from './GrammarQuestionCard';
 import { InlineRichText } from './MarkdownRenderer';
 import { enrichVocabCard } from '../services/cardEnrichService';
+import { generateAiMnemonic, hasGeminiKey } from '../services/geminiTutor';
+import { useBackHandler } from '../context/BackNavigationContext';
 
 interface MistakeNotebookModalProps {
   open: boolean;
@@ -88,6 +92,14 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
     () => db.mistakeLogs.orderBy('updatedAt').reverse().toArray(),
     [],
   );
+  const allVocab = useLiveQuery(() => (open ? db.vocab.toArray() : []), [open]);
+  const vocabById = useMemo(() => {
+    const map = new Map<number, VocabItem>();
+    for (const v of allVocab ?? []) {
+      if (v.id !== undefined) map.set(v.id, v);
+    }
+    return map;
+  }, [allVocab]);
 
   const [category, setCategory] = useState<'All' | MistakeType>('All');
   const [statusView, setStatusView] = useState<MistakeStatus>('active');
@@ -95,9 +107,13 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   const [noteDraft, setNoteDraft] = useState('');
   const [editingVocabCard, setEditingVocabCard] = useState<VocabItem | null>(null);
   const [mistakeEnrichState, setMistakeEnrichState] = useState<EnrichButtonState>('idle');
+  const [mnemonicLoadingId, setMnemonicLoadingId] = useState<number | null>(null);
+  const [mnemonicErrors, setMnemonicErrors] = useState<Record<number, string>>({});
+  const aiKeyReady = hasGeminiKey();
 
   // Targeted Weak-Items Drill state
   const [drilling, setDrilling] = useState(false);
+  useBackHandler(open && drilling, () => setDrilling(false));
   const [drillQueueIds, setDrillQueueIds] = useState<number[]>([]);
   const [drillIdx, setDrillIdx] = useState(0);
   const [drillInput, setDrillInput] = useState('');
@@ -382,6 +398,50 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
               ) : (
                 filteredMistakes.map((m) => {
                   const isEditing = editingNoteId === m.id;
+                  const linkedVocab = m.vocabId !== null ? vocabById.get(m.vocabId) : undefined;
+                  const isLeech =
+                    Boolean(linkedVocab?.isLeech) ||
+                    (linkedVocab?.lapses ?? 0) >= 3 ||
+                    m.errorCount >= 3;
+                  const isMnemonicLoading = m.id !== undefined && mnemonicLoadingId === m.id;
+                  const mnemonicErr = m.id !== undefined ? mnemonicErrors[m.id] : undefined;
+
+                  const handleGenerateMnemonic = async () => {
+                    if (!m.id || isMnemonicLoading) return;
+                    setMnemonicLoadingId(m.id);
+                    setMnemonicErrors((prev) => {
+                      const next = { ...prev };
+                      delete next[m.id!];
+                      return next;
+                    });
+                    try {
+                      const text = await generateAiMnemonic({
+                        german: linkedVocab?.german ?? m.itemTitle,
+                        article: linkedVocab?.article,
+                        meaning: linkedVocab?.meaning ?? m.correctAnswer,
+                        meaningVi: linkedVocab?.meaningVi,
+                        partOfSpeech: linkedVocab?.partOfSpeech,
+                        level: linkedVocab?.level,
+                      });
+                      if (linkedVocab?.id) {
+                        const existing = linkedVocab.grammarNote?.trim();
+                        const merged = existing && !existing.includes(text)
+                          ? `${existing}\n${text}`
+                          : text;
+                        await db.vocab.update(linkedVocab.id, { grammarNote: merged });
+                      } else {
+                        await updateMistakeNote(m.id, text);
+                      }
+                    } catch (err) {
+                      setMnemonicErrors((prev) => ({
+                        ...prev,
+                        [m.id!]: err instanceof Error ? err.message : 'AI Mnemonic failed.',
+                      }));
+                    } finally {
+                      setMnemonicLoadingId(null);
+                    }
+                  };
+
                   return (
                     <div
                       key={m.id}
@@ -395,6 +455,12 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                             >
                               {m.mistakeType}
                             </span>
+                            {isLeech && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-orange-300 bg-orange-50 px-2 py-0.5 text-[10px] font-extrabold text-orange-800">
+                                <Flame className="h-3 w-3 text-orange-600" />
+                                Leech
+                              </span>
+                            )}
                             {(m.chapterRef || m.chapterId) && (
                               <span className="sv-chapter-badge rounded-md px-2 py-0.5 text-[10px] font-extrabold">
                                 {m.chapterRef ?? m.chapterId!.toUpperCase()}
@@ -461,10 +527,26 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                         </div>
                       )}
 
-                      {/* Editable Personal Note */}
-                      <div className="mt-2.5 border-t border-stone-100 pt-2.5">
+                      {linkedVocab?.grammarNote && (
+                        <div className="mt-2 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-2 text-xs leading-relaxed text-blue-950 whitespace-pre-line">
+                          <span className="inline-flex items-center gap-1 font-extrabold text-blue-800">
+                            <Sparkles className="h-3 w-3" />
+                            Mnemonic / Note:
+                          </span>{' '}
+                          {linkedVocab.grammarNote}
+                        </div>
+                      )}
+
+                      {mnemonicErr && (
+                        <p className="mt-1.5 text-[11px] font-semibold text-red-700">
+                          {mnemonicErr}
+                        </p>
+                      )}
+
+                      {/* Editable Personal Note & AI Mnemonic */}
+                      <div className="mt-2.5 flex items-center gap-1.5 border-t border-stone-100 pt-2.5">
                         {isEditing ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-1 items-center gap-1.5">
                             <input
                               type="text"
                               value={noteDraft}
@@ -482,28 +564,47 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (m.id) {
-                                setEditingNoteId(m.id);
-                                setNoteDraft(m.userNote);
-                              }
-                            }}
-                            className="flex w-full items-center justify-between gap-2 rounded-xl bg-stone-50 px-2.5 py-1.5 text-left text-xs transition hover:bg-stone-100"
-                          >
-                            <span
-                              className={`truncate ${
-                                m.userNote ? 'font-medium text-slate-800' : 'text-stone-400'
-                              }`}
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (m.id) {
+                                  setEditingNoteId(m.id);
+                                  setNoteDraft(m.userNote);
+                                }
+                              }}
+                              className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-stone-50 px-2.5 py-1.5 text-left text-xs transition hover:bg-stone-100"
                             >
-                              <StickyNote className="mr-1.5 inline h-3.5 w-3.5 text-amber-600" />
-                              {m.userNote || 'Tap to add a personal mnemonic note...'}
-                            </span>
-                            <span className="shrink-0 text-[10px] font-extrabold text-blue-700">
-                              {m.userNote ? 'Edit' : '+ Note'}
-                            </span>
-                          </button>
+                              <span
+                                className={`truncate ${
+                                  m.userNote ? 'font-medium text-slate-800' : 'text-stone-400'
+                                }`}
+                              >
+                                <StickyNote className="mr-1.5 inline h-3.5 w-3.5 text-amber-600" />
+                                {m.userNote || 'Tap to add a personal note...'}
+                              </span>
+                              <span className="shrink-0 text-[10px] font-extrabold text-blue-700">
+                                {m.userNote ? 'Edit' : '+ Note'}
+                              </span>
+                            </button>
+
+                            {aiKeyReady && (
+                              <button
+                                type="button"
+                                disabled={isMnemonicLoading}
+                                onClick={() => void handleGenerateMnemonic()}
+                                title="Generate AI keyword mnemonic & collocations"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-extrabold text-blue-800 transition active:scale-95 disabled:opacity-50"
+                              >
+                                {isMnemonicLoading ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="h-3 w-3" />
+                                )}
+                                AI Mnemonic
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

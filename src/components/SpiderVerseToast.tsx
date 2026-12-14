@@ -3,6 +3,7 @@ import { Volume2, X } from 'lucide-react';
 import type { VocabItem } from '../db/database';
 import { formatWordWithArticle, speakGerman } from '../utils/german';
 import { useTheme } from '../context/ThemeContext';
+import { useBackHandler } from '../context/BackNavigationContext';
 
 interface SpiderVerseToastProps {
   word: VocabItem | null;
@@ -54,6 +55,7 @@ export const SpiderVerseToast: React.FC<SpiderVerseToastProps> = ({
   onDrill,
 }) => {
   const { theme } = useTheme();
+  useBackHandler(Boolean(word), onDismiss);
   if (!word) return null;
 
   const fullWord = formatWordWithArticle(word.article, word.german);

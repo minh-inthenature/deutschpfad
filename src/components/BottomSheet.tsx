@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackHandler } from '../context/BackNavigationContext';
 
 interface BottomSheetProps {
   open: boolean;
@@ -48,6 +49,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   onCloseRef.current = onClose;
   dismissDisabledRef.current = dismissDisabled;
+
+  useBackHandler(open && !dismissDisabled, onClose);
 
   // Reset inline styles when opened
   useEffect(() => {

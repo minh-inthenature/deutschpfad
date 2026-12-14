@@ -9,6 +9,7 @@ import {
   ChevronRight,
   FileText,
   Flag,
+  Flame,
   Headphones,
   Keyboard,
   Layers,
@@ -39,6 +40,7 @@ import { enrichVocabCard } from '../services/cardEnrichService';
 import type { GrammarChapter } from '../types/grammar';
 import {
   buildContextCloze,
+  buildContextClozeFromAiQuestion,
   type ContextClozeData,
 } from '../utils/contextCloze';
 import {
@@ -59,6 +61,8 @@ import {
   type EnrichButtonState,
 } from '../components/CardIconButtons';
 import { ContextFillCard } from '../components/ContextFillCard';
+import { AiQuestionPackModal } from '../components/AiQuestionPackModal';
+import { useBackHandler } from '../context/BackNavigationContext';
 import { GrammarQuestionCard } from '../components/GrammarQuestionCard';
 import { InlineMistakeNote } from '../components/InlineMistakeNote';
 import { ListeningPractice } from '../components/ListeningPractice';
@@ -137,8 +141,15 @@ function isTrainerArena(mode: ArenaMode | null): mode is TrainerMode {
   );
 }
 
-function formatIntervalLabel(days: number): string {
-  if (days <= 0) return '10 min';
+function formatIntervalLabel(days: number, nextReviewAt?: number, now: number = Date.now()): string {
+  if (days <= 0) {
+    if (nextReviewAt !== undefined) {
+      const mins = Math.max(1, Math.round((nextReviewAt - now) / 60_000));
+      if (mins >= 60) return `${Math.round(mins / 60)} hr`;
+      return `${mins} min`;
+    }
+    return '10 min';
+  }
   if (days === 1) return '1 day';
   return `${days} days`;
 }
@@ -212,9 +223,15 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     () => db.mistakeLogs.where('status').equals('active').toArray(),
     [],
   );
+  const aiQuestionPacks = useLiveQuery(
+    () => db.aiQuestionPacks.orderBy('createdAt').reverse().toArray(),
+    [],
+  );
 
   // `null` = Test Hub · non-null = Focused Drill Arena
   const [arenaMode, setArenaMode] = useState<ArenaMode | null>(null);
+  const [aiPackModalOpen, setAiPackModalOpen] = useState(false);
+  const [activeAiPackId, setActiveAiPackId] = useState<number | null>(null);
   const [levelFilter, setLevelFilter] = useState<'ALL' | CefrLevel>(
     initialLevel ?? 'ALL',
   );
@@ -246,6 +263,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
   // Recall Flip state
   const [flipped, setFlipped] = useState(false);
+  const [flipAudioOnly, setFlipAudioOnly] = useState(false);
   const [lastAgainMistake, setLastAgainMistake] = useState<{
     id: number;
     label: string;
@@ -460,6 +478,35 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     }
 
     if (arenaMode === 'context-fill') {
+      if (activeAiPackId !== null) {
+        const selectedPack = (aiQuestionPacks ?? []).find((p) => p.id === activeAiPackId);
+        if (selectedPack) {
+          const packLvl: CefrLevel = selectedPack.level === 'ALL' ? 'A2' : selectedPack.level;
+          return {
+            items: selectedPack.questions
+              .map((q, i): UnifiedReviewEntry | null => {
+                const linkedVocab =
+                  typeof q.vocabId === 'number' ? vocabById.get(q.vocabId) : undefined;
+                const cloze = buildContextClozeFromAiQuestion(
+                  q,
+                  linkedVocab,
+                  packLvl,
+                  selectedPack.title,
+                );
+                if (!cloze) return null;
+                return {
+                  kind: 'vocab',
+                  uid: `aiq:${selectedPack.id}:${q.id}:${i}`,
+                  vocab: cloze.vocab,
+                  vocabVariant: 'context-fill',
+                  cloze,
+                };
+              })
+              .filter((x): x is UnifiedReviewEntry => Boolean(x)),
+            isFallback: false,
+          };
+        }
+      }
       const isFallback = vocabPools.dueContext.length === 0;
       const source = isFallback ? vocabPools.fallbackContext : vocabPools.dueContext;
       return {
@@ -509,7 +556,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       items: interleaveMixedQueue(mixedVocab, gList),
       isFallback: !hasAnyDue,
     };
-  }, [arenaMode, vocabPools, grammarPool, clozeByVocabId]);
+  }, [arenaMode, vocabPools, grammarPool, clozeByVocabId, activeAiPackId, aiQuestionPacks, vocabById]);
 
   const activeDeck = useMemo<UnifiedReviewEntry[]>(() => {
     if (!vocab) return [];
@@ -562,13 +609,34 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     currentEntry?.kind === 'vocab' ? currentEntry.vocab : undefined;
   const currentVocabVariant: VocabDrillMode | null =
     currentEntry?.kind === 'vocab' ? currentEntry.vocabVariant : null;
+  const activeAiPack = useMemo(
+    () =>
+      activeAiPackId !== null
+        ? (aiQuestionPacks ?? []).find((p) => p.id === activeAiPackId) ?? null
+        : null,
+    [activeAiPackId, aiQuestionPacks],
+  );
 
-  const enterArena = (mode: ArenaMode) => {
+  // Auto-play German pronunciation when Recall Flip Audio-Only mode is active
+  useEffect(() => {
+    if (
+      isCoreArena(arenaMode) &&
+      currentCard &&
+      currentVocabVariant === 'flip' &&
+      flipAudioOnly &&
+      !flipped
+    ) {
+      void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german));
+    }
+  }, [arenaMode, currentCard?.id, currentVocabVariant, flipAudioOnly, flipped]);
+
+  const enterArena = (mode: ArenaMode, packIdOverride: number | null = null) => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
     setCefrMenuOpen(false);
     setTrainerProgress(null);
+    setActiveAiPackId(mode === 'context-fill' ? packIdOverride : null);
     setArenaMode(mode);
     resetSessionCounters();
     window.scrollTo(0, 0);
@@ -581,6 +649,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     void stopAudio();
     setCefrMenuOpen(false);
     setTrainerProgress(null);
+    setActiveAiPackId(null);
     setArenaMode(null);
     resetSessionCounters();
     window.scrollTo(0, 0);
@@ -588,11 +657,15 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
   const handleSelectArenaLevel = (lvl: 'ALL' | CefrLevel) => {
     setLevelFilter(lvl);
+    setActiveAiPackId(null);
     setCefrMenuOpen(false);
     if (isCoreArena(arenaMode)) {
       resetSessionCounters();
     }
   };
+
+  useBackHandler(arenaMode !== null, exitArena);
+  useBackHandler(arenaMode !== null && cefrMenuOpen, () => setCefrMenuOpen(false));
 
   const ensurePinned = () => {
     if (!pinnedEntries) {
@@ -704,38 +777,49 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     result: { isCorrect: boolean; userAnswer: string },
   ): Promise<number | null> => {
     const card = cloze.vocab;
-    if (!card.id) return null;
-    ensurePinned();
-
-    const wasNew = card.status === 'new';
-    const sm2 = computeSm2Update(card, result.isCorrect ? 'good' : 'again');
-    const itemTitle = formatWordWithArticle(card.article, card.german);
-    await db.vocab.update(card.id, sm2);
-
-    let createdMistakeId: number | null = null;
-    if (result.isCorrect) {
-      await recordMistakeCorrect({
-        vocabId: card.id,
-        itemTitle,
-        mistakeType: 'Spelling',
-      });
-    } else {
-      createdMistakeId = await logMistake({
-        vocabId: card.id,
-        itemTitle,
-        mistakeType: 'Spelling',
-        lastWrongAnswer: result.userAnswer || '(blank)',
-        correctAnswer: cloze.expectedAnswer,
-        prompt: `${cloze.beforeBlank}________${cloze.afterBlank} (${cloze.sentenceEn})`,
-        explanation: `${itemTitle} — ${card.meaning} · "${cloze.sentenceDe}"`,
-      });
+    const isRealVocab = typeof card.id === 'number' && card.id > 0;
+    if (isRealVocab) {
+      ensurePinned();
     }
 
-    await recordStudyActivity({
-      reviewsCompleted: 1,
-      wordsLearned: wasNew ? 1 : 0,
-      minutesStudied: (sessionReviews + 1) % 5 === 0 ? 1 : 0,
-    });
+    const itemTitle = formatWordWithArticle(card.article, card.german);
+    let createdMistakeId: number | null = null;
+
+    if (isRealVocab && card.id) {
+      const wasNew = card.status === 'new';
+      const sm2 = computeSm2Update(card, result.isCorrect ? 'good' : 'again');
+      await db.vocab.update(card.id, sm2);
+
+      if (result.isCorrect) {
+        await recordMistakeCorrect({
+          vocabId: card.id,
+          itemTitle,
+          mistakeType: 'Spelling',
+        });
+      } else {
+        createdMistakeId = await logMistake({
+          vocabId: card.id,
+          itemTitle,
+          mistakeType: 'Spelling',
+          lastWrongAnswer: result.userAnswer || '(blank)',
+          correctAnswer: cloze.expectedAnswer,
+          prompt: `${cloze.beforeBlank}________${cloze.afterBlank} (${cloze.sentenceEn})`,
+          explanation: `${itemTitle} — ${card.meaning} · "${cloze.sentenceDe}"`,
+          incrementVocabLapse: false,
+        });
+      }
+
+      await recordStudyActivity({
+        reviewsCompleted: 1,
+        wordsLearned: wasNew ? 1 : 0,
+        minutesStudied: (sessionReviews + 1) % 5 === 0 ? 1 : 0,
+      });
+    } else {
+      await recordStudyActivity({
+        reviewsCompleted: 1,
+        minutesStudied: (sessionReviews + 1) % 5 === 0 ? 1 : 0,
+      });
+    }
 
     setSessionReviews((n) => n + 1);
     if (result.isCorrect) setSessionCorrect((n) => n + 1);
@@ -765,6 +849,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       mistakeType: reason,
       lastWrongAnswer: `${rating === 'again' ? 'Again' : 'Hard'} (forgot ${reason.toLowerCase()})`,
       correctAnswer: `${itemTitle} — ${card.meaning}`,
+      incrementVocabLapse: false,
     });
     if (rating === 'again') {
       setLastAgainMistake({ id: mId, label: itemTitle });
@@ -808,6 +893,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           mistakeType: 'Meaning',
           lastWrongAnswer: 'Again (forgot meaning)',
           correctAnswer: `${itemTitle} — ${currentCard.meaning}`,
+          incrementVocabLapse: false,
         });
         setLastAgainMistake({ id: mId, label: itemTitle });
       }
@@ -861,6 +947,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         mistakeType: 'Article',
         lastWrongAnswer: chosen,
         correctAnswer: currentCard.article,
+        incrementVocabLapse: false,
       });
       setArticleMistakeId(mId);
     }
@@ -924,6 +1011,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         mistakeType: 'Spelling',
         lastWrongAnswer: spellInput.trim(),
         correctAnswer: itemTitle,
+        incrementVocabLapse: false,
       });
       setSpellMistakeId(mId);
     }
@@ -1060,7 +1148,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 {
                   id: 'flip',
                   title: 'Recall Flip',
-                  subtitle: 'SM-2 flashcards & gender',
+                  subtitle: 'FSRS flashcards & gender',
                   countLabel:
                     dueVocabCount > 0
                       ? `${dueVocabCount} due`
@@ -1124,6 +1212,31 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 </div>
               </button>
             ))}
+          </div>
+
+          {/* AI Question Packs Quick Bar */}
+          <div className="sv-surface-card flex items-center justify-between gap-2 rounded-2xl p-3 shadow-2xs">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+                <p className="text-xs font-extrabold sv-text-main">AI Question Packs</p>
+                {(aiQuestionPacks?.length ?? 0) > 0 && (
+                  <span className="sv-surface-inset rounded-full px-2 py-0.5 text-[10px] font-extrabold sv-text-muted">
+                    {aiQuestionPacks!.length} saved
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[11px] sv-text-muted">
+                Custom Context Fill sets from Mistakes, Due, or Topics
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiPackModalOpen(true)}
+              className="shrink-0 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] font-extrabold text-blue-800 transition active:scale-95"
+            >
+              + Generate AI Pack
+            </button>
           </div>
         </section>
 
@@ -1204,7 +1317,9 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           className="sv-pill-btn inline-flex min-w-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-extrabold active:scale-95"
         >
           <span className="truncate">
-            {ARENA_LABELS[arenaMode]} · {levelFilter === 'ALL' ? 'All' : levelFilter}
+            {arenaMode === 'context-fill' && activeAiPack
+              ? `Context Fill · ${activeAiPack.title}`
+              : `${ARENA_LABELS[arenaMode]} · ${levelFilter === 'ALL' ? 'All' : levelFilter}`}
           </span>
           <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
         </button>
@@ -1243,22 +1358,77 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       {/* Inline CEFR Picker Drawer (when center pill is tapped) */}
       {cefrMenuOpen && (
         <div
-          className="mb-2.5 flex flex-wrap items-center justify-center gap-1.5 rounded-2xl sv-surface-inset p-2"
+          className="mb-2.5 space-y-2 rounded-2xl sv-surface-inset p-2.5"
           role="group"
           aria-label="Filter level mid-session"
         >
-          {arenaCefrOptions.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => handleSelectArenaLevel(lvl)}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors duration-150 ${
-                levelFilter === lvl ? 'bg-slate-950 text-white' : 'sv-pill-btn'
-              }`}
-            >
-              {lvl === 'ALL' ? 'All' : lvl}
-            </button>
-          ))}
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            {arenaCefrOptions.map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => handleSelectArenaLevel(lvl)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors duration-150 ${
+                  levelFilter === lvl && activeAiPackId === null
+                    ? 'bg-slate-950 text-white'
+                    : 'sv-pill-btn'
+                }`}
+              >
+                {lvl === 'ALL' ? 'All' : lvl}
+              </button>
+            ))}
+          </div>
+
+          {arenaMode === 'context-fill' && (
+            <div className="border-t border-stone-200/70 pt-2">
+              <p className="mb-1.5 text-center text-[10px] font-extrabold uppercase tracking-wider sv-text-muted">
+                Source Deck / AI Question Packs
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveAiPackId(null);
+                    setCefrMenuOpen(false);
+                    resetSessionCounters();
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    activeAiPackId === null ? 'bg-blue-800 text-white' : 'sv-pill-btn'
+                  }`}
+                >
+                  Default Deck
+                </button>
+                {(aiQuestionPacks ?? []).map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => {
+                      if (pack.id !== undefined) {
+                        setActiveAiPackId(pack.id);
+                        setCefrMenuOpen(false);
+                        resetSessionCounters();
+                      }
+                    }}
+                    className={`max-w-[180px] truncate rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                      activeAiPackId === pack.id ? 'bg-blue-800 text-white' : 'sv-pill-btn'
+                    }`}
+                  >
+                    ✨ {pack.title}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCefrMenuOpen(false);
+                    setAiPackModalOpen(true);
+                  }}
+                  className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-800"
+                >
+                  + New AI Pack
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1358,13 +1528,39 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
             }}
             className="cursor-pointer rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition active:scale-[0.99]"
           >
-            <div className="flex items-center justify-between">
-              <span
-                className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${getLevelStyle(currentCard.level)}`}
-              >
-                {currentCard.level} · {currentCard.topic}
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${getLevelStyle(currentCard.level)}`}
+                >
+                  {currentCard.level} · {currentCard.topic}
+                </span>
+                {currentCard.isLeech && (
+                  <span className="inline-flex items-center gap-0.5 rounded-lg border border-orange-300 bg-orange-50 px-2 py-0.5 text-[10px] font-extrabold text-orange-800">
+                    <Flame className="h-3 w-3 text-orange-600" />
+                    Leech
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFlipAudioOnly((v) => !v);
+                  }}
+                  aria-pressed={flipAudioOnly}
+                  aria-label="Toggle Audio-Only recall"
+                  title="Audio-Only mode"
+                  className={`flex h-9 items-center gap-1 rounded-full border px-2.5 text-[11px] font-extrabold transition active:scale-90 ${
+                    flipAudioOnly
+                      ? 'border-blue-700 bg-blue-700 text-white'
+                      : 'border-stone-200 bg-stone-50 text-slate-700'
+                  }`}
+                >
+                  <Headphones className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Audio</span>
+                </button>
                 <AiEnrichIconButton
                   state={currentCard.id ? (enrichStates[currentCard.id] ?? 'idle') : 'idle'}
                   onClick={(e) => {
@@ -1414,19 +1610,43 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
             )}
 
             {!flipped ? (
-              <div className="my-10 text-center">
-                <p className="text-[11px] font-extrabold uppercase tracking-widest text-stone-400">
-                  Tap card to reveal
-                </p>
-                <h2 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-slate-950">
-                  {currentCard.article === 'none'
-                    ? currentCard.german
-                    : `___ ${currentCard.german}`}
-                </h2>
-                <p className="mt-3 text-xs font-medium text-stone-400">
-                  Recall the article, plural &amp; English meaning
-                </p>
-              </div>
+              flipAudioOnly ? (
+                <div className="my-8 text-center">
+                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-blue-700">
+                    Audio-Only Recall
+                  </p>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void speakGerman(
+                        formatWordWithArticle(currentCard.article, currentCard.german),
+                      );
+                    }}
+                    className="mx-auto mt-4 inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-extrabold text-blue-900 shadow-2xs transition active:scale-95"
+                  >
+                    <Volume2 className="h-5 w-5" />
+                    Listen Again
+                  </button>
+                  <p className="mt-4 text-xs font-medium text-stone-400">
+                    Listen &amp; recall the German word, article &amp; meaning
+                  </p>
+                </div>
+              ) : (
+                <div className="my-10 text-center">
+                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-stone-400">
+                    Tap card to reveal
+                  </p>
+                  <h2 className="font-editorial mt-3 text-3xl font-bold tracking-tight text-slate-950">
+                    {currentCard.article === 'none'
+                      ? currentCard.german
+                      : `___ ${currentCard.german}`}
+                  </h2>
+                  <p className="mt-3 text-xs font-medium text-stone-400">
+                    Recall the article, plural &amp; English meaning
+                  </p>
+                </div>
+              )
             ) : (
               <div className="my-5 text-center">
                 <div className="flex items-center justify-center gap-2">
@@ -1504,48 +1724,51 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
               )}
 
               <p className="text-center text-[11px] font-semibold text-stone-500">
-                Rate recall to schedule next SM-2 review
+                Rate recall to schedule next FSRS review
               </p>
               <div className="grid grid-cols-4 gap-2">
-                {(
-                  [
-                    {
-                      rating: 'again',
-                      label: 'Again',
-                      cls: 'border-red-300 bg-red-50 text-red-800',
-                    },
-                    {
-                      rating: 'hard',
-                      label: 'Hard',
-                      cls: 'border-amber-300 bg-amber-50 text-amber-900',
-                    },
-                    {
-                      rating: 'good',
-                      label: 'Good',
-                      cls: 'border-emerald-300 bg-emerald-50 text-emerald-800',
-                    },
-                    {
-                      rating: 'easy',
-                      label: 'Easy',
-                      cls: 'border-blue-300 bg-blue-50 text-blue-800',
-                    },
-                  ] as const
-                ).map(({ rating, label, cls }) => {
-                  const preview = computeSm2Update(currentCard, rating);
+                {(() => {
+                  const previewNow = Date.now();
                   return (
-                    <button
-                      key={rating}
-                      type="button"
-                      onClick={() => void handleFlipRate(rating)}
-                      className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-1 py-2.5 text-center transition active:scale-95 ${cls}`}
-                    >
-                      <span className="text-xs font-extrabold">{label}</span>
-                      <span className="mt-0.5 text-[10px] font-semibold opacity-80">
-                        {formatIntervalLabel(preview.intervalDays)}
-                      </span>
-                    </button>
-                  );
-                })}
+                    [
+                      {
+                        rating: 'again',
+                        label: 'Again',
+                        cls: 'border-red-300 bg-red-50 text-red-800',
+                      },
+                      {
+                        rating: 'hard',
+                        label: 'Hard',
+                        cls: 'border-amber-300 bg-amber-50 text-amber-900',
+                      },
+                      {
+                        rating: 'good',
+                        label: 'Good',
+                        cls: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+                      },
+                      {
+                        rating: 'easy',
+                        label: 'Easy',
+                        cls: 'border-blue-300 bg-blue-50 text-blue-800',
+                      },
+                    ] as const
+                  ).map(({ rating, label, cls }) => {
+                    const preview = computeSm2Update(currentCard, rating, previewNow);
+                    return (
+                      <button
+                        key={rating}
+                        type="button"
+                        onClick={() => void handleFlipRate(rating)}
+                        className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-1 py-2.5 text-center transition active:scale-95 ${cls}`}
+                      >
+                        <span className="text-xs font-extrabold">{label}</span>
+                        <span className="mt-0.5 text-[10px] font-semibold opacity-80">
+                          {formatIntervalLabel(preview.intervalDays, preview.nextReviewAt, previewNow)}
+                        </span>
+                      </button>
+                    );
+                  });
+                })()}
               </div>
             </div>
           )}
@@ -1837,6 +2060,12 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         open={Boolean(editingCard)}
         card={editingCard}
         onClose={() => setEditingCard(null)}
+      />
+
+      <AiQuestionPackModal
+        open={aiPackModalOpen}
+        onClose={() => setAiPackModalOpen(false)}
+        onPlayPack={(packId) => enterArena('context-fill', packId)}
       />
     </div>
   );
