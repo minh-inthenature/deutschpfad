@@ -1,3 +1,4 @@
+import { InteractiveSentence } from './InteractiveSentence';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -109,8 +110,13 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
     };
   }, []);
 
+  const vocabRef = useRef(vocab);
+  vocabRef.current = vocab;
+  const vocabReady = vocab !== undefined;
+
+  // Keep the session's selection and distractors stable across review writes.
   const filteredVocab = useMemo(() => {
-    const list = (vocab ?? []).filter(
+    const list = (vocabRef.current ?? []).filter(
       (v) => levelFilter === 'ALL' || v.level === levelFilter,
     );
     const prioritized = [
@@ -118,33 +124,32 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
       ...list.filter((v) => v.status === 'new'),
     ];
     return shuffleArray(prioritized.slice(0, 40));
-  }, [vocab, levelFilter]);
+  }, [vocabReady, levelFilter]);
 
   const nounDeck = useMemo(() => {
-    const nouns = (vocab ?? []).filter(
+    const nouns = (vocabRef.current ?? []).filter(
       (v) =>
         v.article !== 'none' &&
         (levelFilter === 'ALL' || v.level === levelFilter),
     );
     return shuffleArray(nouns.slice(0, 40));
-  }, [vocab, levelFilter]);
+  }, [vocabReady, levelFilter]);
 
-  const currentDiktat: VocabItem | undefined =
-    filteredVocab[diktatIndex % Math.max(1, filteredVocab.length)];
+  const currentDiktat = filteredVocab[diktatIndex % Math.max(1, filteredVocab.length)];
   const currentRecNoun: VocabItem | undefined =
     nounDeck[recIndex % Math.max(1, nounDeck.length)];
 
   const meaningOptions = useMemo(() => {
-    if (!currentRecNoun || !vocab) return [];
+    if (!currentRecNoun) return [];
     const distractors = shuffleArray(
-      vocab.filter(
+      (vocabRef.current ?? []).filter(
         (v) => v.id !== currentRecNoun.id && v.meaning !== currentRecNoun.meaning,
       ),
     )
       .slice(0, 3)
       .map((v) => v.meaning);
     return shuffleArray([currentRecNoun.meaning, ...distractors]);
-  }, [currentRecNoun, vocab]);
+  }, [currentRecNoun]);
 
   const filteredLessons = useMemo(() => {
     if (levelFilter === 'ALL') return lessons;
@@ -160,6 +165,9 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
       ? currentDiktat.exampleDe
       : formatWordWithArticle(currentDiktat.article, currentDiktat.german)
     : '';
+  const diktatDiff = diktatResult === 'wrong'
+    ? buildCharDiff(diktatExpected.trim(), diktatInput.trim())
+    : null;
 
   const handleTogglePlay = async () => {
     if (isPlaying) {
@@ -510,12 +518,12 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
               </div>
 
               <p className="mt-2 font-editorial text-base font-bold tracking-wide">
-                {diktatResult === 'correct'
-                  ? diktatExpected
-                  : buildCharDiff(diktatExpected.trim(), diktatInput.trim()).map(
+                <InteractiveSentence text={diktatExpected.trim()}
+                  renderRange={diktatDiff ? (start, end) =>
+                    diktatDiff.slice(start, end).map(
                       (seg, i) => (
                         <span
-                          key={i}
+                          key={start + i}
                           className={
                             seg.status === 'match'
                               ? 'text-emerald-800'
@@ -527,7 +535,8 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                           {seg.char}
                         </span>
                       ),
-                    )}
+                    ) : undefined}
+                />
               </p>
             </div>
           )}
@@ -723,7 +732,7 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                   >
                     <p className="font-bold text-slate-900">
                       <span className="text-blue-800">{line.speaker}:</span>{' '}
-                      {line.de}
+                      <InteractiveSentence text={line.de} />
                     </p>
                     <p className="mt-0.5 text-[11px] text-stone-500">{line.en}</p>
                   </div>

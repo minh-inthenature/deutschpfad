@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { stopAudio } from './services/audioService';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db/database';
 import { seedDatabaseIfNeeded } from './db/seed';
 import { BottomNav, type TabId } from './components/BottomNav';
-import { BackNavigationProvider } from './context/BackNavigationContext';
+import { BackNavigationProvider, BackNavigationScope } from './context/BackNavigationContext';
 import { ReferenceModal } from './components/ReferenceModal';
 import { MistakeNotebookModal } from './components/MistakeNotebookModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -25,7 +26,23 @@ import {
 export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [activeTab, setCurrentTab] = useState<TabId>('home');
+  const [visitedStudyTabs, setVisitedStudyTabs] = useState<Set<TabId>>(() => new Set());
+  const currentTabRef = useRef<TabId>('home');
+  const studyScroll = useRef<Partial<Record<TabId, number>>>({});
+  const setActiveTab = useCallback((next: TabId) => {
+    const previous = currentTabRef.current;
+    if (previous === next) return;
+    if (previous === 'learn' || previous === 'vocab-check') {
+      studyScroll.current[previous] = window.scrollY;
+      void stopAudio();
+    }
+    if (next === 'learn' || next === 'vocab-check') {
+      setVisitedStudyTabs((tabs) => tabs.has(next) ? tabs : new Set([...tabs, next]));
+    }
+    currentTabRef.current = next;
+    setCurrentTab(next);
+  }, []);
   const [pendingMilestoneCode, setPendingMilestoneCode] = useState<string | null>(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [mistakesOpen, setMistakesOpen] = useState(false);
@@ -72,7 +89,7 @@ export const App: React.FC = () => {
     return () => {
       cleanup?.();
     };
-  }, [ready]);
+  }, [ready, setActiveTab]);
 
   const dueVocabCount =
     useLiveQuery(async () => {
@@ -100,8 +117,8 @@ export const App: React.FC = () => {
       return db.mistakeLogs.where('status').equals('active').count();
     }, [ready]) ?? 0;
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
+  useLayoutEffect(() => {
+    window.scrollTo(0, studyScroll.current[activeTab] ?? 0);
   }, [activeTab]);
 
   const handleOpenMilestone = useCallback((code: string) => {
@@ -150,13 +167,13 @@ export const App: React.FC = () => {
 
   return (
     <BackNavigationProvider activeTab={activeTab} onGoHome={() => setActiveTab('home')}>
-      <div className="min-h-dvh w-full bg-[#f1efe9]">
+      <div className="app-shell min-h-dvh w-full bg-[#f1efe9]">
       {/* Opaque top safe-area barrier so scrolled/shifted content never bleeds under status bar */}
       <div
         aria-hidden="true"
         className="sv-safe-top-barrier pointer-events-none fixed top-0 right-0 left-0 z-40 h-[env(safe-area-inset-top,0px)]"
       />
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-paper shadow-xl ring-1 ring-stone-900/10 pt-safe">
+      <div className="app-frame relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-paper shadow-xl ring-1 ring-stone-900/10 pt-safe">
         <main className="flex-1 pb-nav-safe">
           <div key={activeTab} className="tab-view-enter">
             {activeTab === 'home' && (
@@ -170,23 +187,6 @@ export const App: React.FC = () => {
                 activeMistakesCount={activeMistakesCount}
               />
             )}
-            {activeTab === 'learn' && (
-              <LearnView
-                focusWordId={focusLearnWordId}
-                onClearFocusWord={() => setFocusLearnWordId(null)}
-                initialLevel={pendingLearnLevel}
-                onClearInitialLevel={() => setPendingLearnLevel(null)}
-              />
-            )}
-            {activeTab === 'vocab-check' && (
-              <VocabCheckView
-                activeMistakesCount={activeMistakesCount}
-                onOpenMistakes={() => handleOpenMistakes(activeMistakesCount > 0)}
-                initialLevel={pendingTestLevel}
-                onClearInitialLevel={() => setPendingTestLevel(null)}
-                onGoToGrammar={() => setActiveTab('milestones')}
-              />
-            )}
             {activeTab === 'milestones' && (
               <MilestonesView
                 initialMilestoneCode={pendingMilestoneCode}
@@ -196,6 +196,31 @@ export const App: React.FC = () => {
             )}
             {activeTab === 'dictionary' && <DictionaryView />}
           </div>
+          {visitedStudyTabs.has('learn') && (
+            <div hidden={activeTab !== 'learn'} className="tab-view-enter">
+              <BackNavigationScope active={activeTab === 'learn'}>
+                <LearnView
+                  focusWordId={focusLearnWordId}
+                  onClearFocusWord={() => setFocusLearnWordId(null)}
+                  initialLevel={pendingLearnLevel}
+                  onClearInitialLevel={() => setPendingLearnLevel(null)}
+                />
+              </BackNavigationScope>
+            </div>
+          )}
+          {visitedStudyTabs.has('vocab-check') && (
+            <div hidden={activeTab !== 'vocab-check'} className="tab-view-enter">
+              <BackNavigationScope active={activeTab === 'vocab-check'}>
+                <VocabCheckView
+                  activeMistakesCount={activeMistakesCount}
+                  onOpenMistakes={() => handleOpenMistakes(activeMistakesCount > 0)}
+                  initialLevel={pendingTestLevel}
+                  onClearInitialLevel={() => setPendingTestLevel(null)}
+                  onGoToGrammar={() => setActiveTab('milestones')}
+                />
+              </BackNavigationScope>
+            </div>
+          )}
         </main>
 
         <BottomNav

@@ -15,6 +15,7 @@ import {
   Download,
   Upload,
   Sun,
+  Trees,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { SpiderMaskMiniIcon } from './ThemeToggleButton';
@@ -293,10 +294,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <BottomSheet
+      label="Settings"
       open={open}
       onClose={onClose}
       backdropClassName="bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-      sheetClassName="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-[#faf9f6] shadow-2xl ring-1 ring-stone-900/10 sm:rounded-3xl"
+      sheetClassName="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-[#faf9f6] shadow-2xl ring-1 ring-stone-900/10 sm:rounded-3xl pb-safe"
     >
         {/* Header */}
         <div className="shrink-0 border-b border-stone-200 bg-white px-5 pt-4 pb-3.5">
@@ -322,7 +324,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close settings"
-              className="rounded-full p-2 text-stone-500 transition hover:bg-stone-100 active:scale-95"
+              className="grid h-11 w-11 place-items-center rounded-full text-stone-500 transition hover:bg-stone-100 active:scale-95"
             >
               <X className="h-5 w-5" />
             </button>
@@ -342,6 +344,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setTab(id)}
+                  aria-pressed={active}
+                  data-settings-tab
                   className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
                     active
                       ? 'bg-white text-slate-950 shadow-xs'
@@ -360,15 +364,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="space-y-4 overflow-y-auto p-5">
           {tab === 'notifications' && (
             <>
-              {/* Visual Theme Selector (Polished vs Spider-Verse Dark) */}
+              {/* Appearance */}
               <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-blue-800">
                   Appearance Mode
                 </p>
-                <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                <div className="mt-2.5 grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setTheme('polished')}
+                    aria-pressed={theme === 'polished'}
+                    data-theme-preview="polished"
                     className={`flex flex-col items-start rounded-2xl border p-3 text-left transition ${
                       theme === 'polished'
                         ? 'border-blue-700 ring-2 ring-blue-700/20'
@@ -387,6 +393,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setTheme('spiderverse')}
+                    aria-pressed={theme === 'spiderverse'}
+                    data-theme-preview="spiderverse"
                     className={`flex flex-col items-start rounded-2xl border p-3 text-left transition ${
                       theme === 'spiderverse'
                         ? 'border-[#C81D25] ring-2 ring-[#9E141E]/40'
@@ -400,6 +408,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     <p className="mt-2 text-xs font-extrabold">Spider-Verse Dark</p>
                     <p className="text-[10px] text-zinc-400">Pitch-black &amp; crimson</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTheme('warm-forest')}
+                    aria-pressed={theme === 'warm-forest'}
+                    data-theme-preview="warm-forest"
+                    className="flex flex-col items-start rounded-2xl border p-3 text-left transition-colors"
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <Trees className="h-4 w-4" />
+                      <span className="forest-preview-swatch h-2.5 w-2.5 rounded-full" />
+                    </div>
+                    <p className="mt-2 text-xs font-extrabold">Warm Forest</p>
+                    <p className="forest-preview-note text-[10px]">Pine &amp; amber</p>
                   </button>
                 </div>
               </div>

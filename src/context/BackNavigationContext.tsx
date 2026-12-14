@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -21,6 +22,24 @@ interface BackNavigationContextValue {
 }
 
 const BackNavigationContext = createContext<BackNavigationContextValue | null>(null);
+
+const BackNavigationActiveContext = createContext(true);
+
+export function useBackNavigationScope() {
+  return useContext(BackNavigationActiveContext);
+}
+
+export function BackNavigationScope({ active, children }: {
+  active: boolean;
+  children: React.ReactNode;
+}) {
+  const parentActive = useContext(BackNavigationActiveContext);
+  return (
+    <BackNavigationActiveContext.Provider value={parentActive && active}>
+      {children}
+    </BackNavigationActiveContext.Provider>
+  );
+}
 
 interface BackNavigationProviderProps {
   activeTab: string;
@@ -151,8 +170,9 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
     };
   }, []);
 
+  const value = useMemo(() => ({ register, unregister }), [register, unregister]);
   return (
-    <BackNavigationContext.Provider value={{ register, unregister }}>
+    <BackNavigationContext.Provider value={value}>
       {children}
       {showExitToast && (
         <div
@@ -175,15 +195,16 @@ export const BackNavigationProvider: React.FC<BackNavigationProviderProps> = ({
  */
 export function useBackHandler(isActive: boolean, onBack: () => void): void {
   const ctx = useContext(BackNavigationContext);
+  const scopeActive = useBackNavigationScope();
   const id = useId();
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
 
   useEffect(() => {
-    if (!ctx || !isActive) return;
+    if (!ctx || !isActive || !scopeActive) return;
     ctx.register(id, () => onBackRef.current());
     return () => {
       ctx.unregister(id);
     };
-  }, [ctx, isActive, id]);
+  }, [ctx, isActive, scopeActive, id]);
 }

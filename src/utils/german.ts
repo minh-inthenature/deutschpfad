@@ -12,27 +12,27 @@ export function getArticleStyle(article: GermanArticle): {
     case 'der':
       // Cobalt blue
       return {
-        badge: 'bg-blue-50 text-blue-800 border-blue-300',
-        solid: 'bg-blue-700 text-white border-blue-800',
-        text: 'text-blue-700',
+        badge: 'grammar-gender grammar-der bg-blue-50 text-blue-800 border-blue-300',
+        solid: 'grammar-gender grammar-der bg-blue-700 text-white border-blue-800',
+        text: 'grammar-der text-blue-700',
         border: 'border-blue-300',
         label: 'der · masc.',
       };
     case 'die':
       // Crimson red
       return {
-        badge: 'bg-red-50 text-red-800 border-red-300',
-        solid: 'bg-red-700 text-white border-red-800',
-        text: 'text-red-700',
+        badge: 'grammar-gender grammar-die bg-red-50 text-red-800 border-red-300',
+        solid: 'grammar-gender grammar-die bg-red-700 text-white border-red-800',
+        text: 'grammar-die text-red-700',
         border: 'border-red-300',
         label: 'die · fem.',
       };
     case 'das':
       // Emerald green
       return {
-        badge: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-        solid: 'bg-emerald-700 text-white border-emerald-800',
-        text: 'text-emerald-700',
+        badge: 'grammar-gender grammar-das bg-emerald-50 text-emerald-800 border-emerald-300',
+        solid: 'grammar-gender grammar-das bg-emerald-700 text-white border-emerald-800',
+        text: 'grammar-das text-emerald-700',
         border: 'border-emerald-300',
         label: 'das · neut.',
       };

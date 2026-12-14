@@ -116,6 +116,7 @@ export const AiQuestionPackModal: React.FC<AiQuestionPackModalProps> = ({
 
   return (
     <BottomSheet
+      label="AI question packs"
       open={open}
       onClose={onClose}
       dismissDisabled={isGenerating}

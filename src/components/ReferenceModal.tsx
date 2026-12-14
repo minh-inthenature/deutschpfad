@@ -48,6 +48,7 @@ export const ReferenceModal: React.FC<ReferenceModalProps> = ({
 
   return (
     <BottomSheet
+      label="Grammar reference"
       open={open}
       onClose={onClose}
       backdropClassName="bg-slate-950/55 backdrop-blur-[2px]"

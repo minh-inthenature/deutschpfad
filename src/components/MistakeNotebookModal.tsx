@@ -275,6 +275,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   return (
     <>
       <BottomSheet
+        label="Mistake notebook"
         open={open}
         onClose={onClose}
         backdropClassName="bg-slate-950/55 backdrop-blur-[2px]"

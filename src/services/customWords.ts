@@ -121,6 +121,67 @@ export function toCustomWordStored(input: CustomWordInput): CustomWordStored | n
   };
 }
 
+function toNewVocabRow(item: CustomWordStored): VocabItem {
+  return {
+    german: item.word,
+    word: item.word,
+    article: item.article,
+    gender: item.gender,
+    plural: item.plural,
+    meaning: item.meaning,
+    exampleDe: item.exampleDe,
+    exampleEn: item.exampleEn,
+    level: item.level,
+    topic: item.topic,
+    partOfSpeech: item.partOfSpeech,
+    isCustom: true,
+    status: 'new',
+    easeFactor: 2.5,
+    intervalDays: 0,
+    nextReviewAt: Date.now(),
+  };
+}
+
+export function normalizeVocabWord(word: string): string {
+  return word.trim().normalize('NFC').toLowerCase();
+}
+
+export function matchesVocabWord(item: VocabItem, words: Set<string>): boolean {
+  return words.has(normalizeVocabWord(item.german)) ||
+    (item.word !== undefined && words.has(normalizeVocabWord(item.word)));
+}
+
+export async function saveLookupWord(
+  input: CustomWordInput,
+  surfaceWord: string,
+  grammarNote: string,
+): Promise<VocabItem> {
+  const item = toCustomWordStored(input);
+  if (!item) throw new Error('A word and translation are required.');
+
+  const words = new Set([item.word, surfaceWord].map(normalizeVocabWord));
+  const result = await db.transaction('rw', db.vocab, async () => {
+    const existing = await db.vocab.filter((row) => matchesVocabWord(row, words)).first();
+    if (existing) return { row: existing, inserted: false };
+
+    const isInflected = normalizeVocabWord(surfaceWord) !== normalizeVocabWord(item.word);
+    const row: VocabItem = {
+      ...toNewVocabRow(item),
+      grammarNote,
+      verbForms: isInflected && item.partOfSpeech === 'verb' ? surfaceWord : undefined,
+      adjectiveForms: isInflected && item.partOfSpeech === 'adjective' ? surfaceWord : undefined,
+      status: 'learning',
+    };
+    const id = await db.vocab.add(row);
+    return { row: { ...row, id }, inserted: true };
+  });
+
+  if (result.inserted) {
+    saveStoredCustomWords([...getStoredCustomWords(), item]);
+  }
+  return result.row;
+}
+
 /**
  * Adds custom words to `deutschpfad_custom_words` in localStorage and syncs them into
  * Dexie `db.vocab`, strictly deduplicated by `lowercase word + article`.
@@ -128,60 +189,29 @@ export function toCustomWordStored(input: CustomWordInput): CustomWordStored | n
 export async function addCustomWords(
   inputs: CustomWordInput[],
 ): Promise<{ added: CustomWordStored[]; skippedCount: number }> {
-  const existingDbVocab = await db.vocab.toArray();
-  const existingStored = getStoredCustomWords();
-
-  const seenKeys = new Set<string>();
-  for (const v of existingDbVocab) {
-    seenKeys.add(makeWordKey(v.word ?? v.german, v.article));
-  }
-  for (const c of existingStored) {
-    seenKeys.add(makeWordKey(c.word, c.article));
-  }
-
-  const added: CustomWordStored[] = [];
-  let skippedCount = 0;
-
-  for (const rawInput of inputs) {
-    const normalized = toCustomWordStored(rawInput);
-    if (!normalized) {
-      skippedCount++;
-      continue;
+  const result = await db.transaction('rw', db.vocab, async () => {
+    const existing = await db.vocab.toArray();
+    const seenKeys = new Set([
+      ...existing.map((word) => makeWordKey(word.word ?? word.german, word.article)),
+      ...getStoredCustomWords().map((word) => makeWordKey(word.word, word.article)),
+    ]);
+    const added: CustomWordStored[] = [];
+    for (const input of inputs) {
+      const word = toCustomWordStored(input);
+      if (!word) continue;
+      const key = makeWordKey(word.word, word.article);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      added.push(word);
     }
-    const key = makeWordKey(normalized.word, normalized.article);
-    if (seenKeys.has(key)) {
-      skippedCount++;
-      continue;
-    }
-    seenKeys.add(key);
-    added.push(normalized);
-  }
+    if (added.length > 0) await db.vocab.bulkAdd(added.map(toNewVocabRow));
+    return { added, skippedCount: inputs.length - added.length };
+  });
 
-  if (added.length > 0) {
-    saveStoredCustomWords([...existingStored, ...added]);
-    const now = Date.now();
-    const vocabRows: VocabItem[] = added.map((item) => ({
-      german: item.word,
-      word: item.word,
-      article: item.article,
-      gender: item.gender,
-      plural: item.plural,
-      meaning: item.meaning,
-      exampleDe: item.exampleDe,
-      exampleEn: item.exampleEn,
-      level: item.level,
-      topic: item.topic,
-      partOfSpeech: item.partOfSpeech,
-      isCustom: true,
-      status: 'new',
-      easeFactor: 2.5,
-      intervalDays: 0,
-      nextReviewAt: now,
-    }));
-    await db.vocab.bulkAdd(vocabRows);
+  if (result.added.length > 0) {
+    saveStoredCustomWords([...getStoredCustomWords(), ...result.added]);
   }
-
-  return { added, skippedCount };
+  return result;
 }
 
 /**

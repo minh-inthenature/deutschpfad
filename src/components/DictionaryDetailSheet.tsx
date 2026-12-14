@@ -121,6 +121,7 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
 
   return (
     <BottomSheet
+      label="Dictionary entry"
       open={Boolean(liveEntry)}
       onClose={onClose}
       portal

@@ -1,0 +1,322 @@
+:root {
+  --forest-pine: #111916;
+  --forest-moss: #1A2621;
+  --forest-elevated: #22312B;
+  --forest-divider: #2E4038;
+  --forest-cream: #EDE8DF;
+  --forest-sage: #A3B2A8;
+  --forest-amber: #D49A56;
+  --forest-green: #5C8A72;
+  --forest-der: #769EB8;
+  --forest-die: #D47A6A;
+  --forest-das: #82B37E;
+  --forest-success: #6EB07F;
+  --forest-error: #D96B5C;
+}
+
+html[data-theme="warm-forest"] {
+  color-scheme: dark;
+  --forest-inset: color-mix(in srgb, var(--forest-moss) 58%, var(--forest-pine));
+  --forest-soft-green: color-mix(in srgb, var(--forest-green) 18%, var(--forest-moss));
+  --forest-soft-amber: color-mix(in srgb, var(--forest-amber) 14%, var(--forest-moss));
+  --forest-soft-error: color-mix(in srgb, var(--forest-error) 14%, var(--forest-moss));
+  --forest-soft-success: color-mix(in srgb, var(--forest-success) 14%, var(--forest-moss));
+  --forest-amber-ink: color-mix(in srgb, var(--forest-amber) 74%, var(--forest-cream));
+  --forest-green-ink: color-mix(in srgb, var(--forest-success) 70%, var(--forest-cream));
+  --forest-error-ink: color-mix(in srgb, var(--forest-error) 65%, var(--forest-cream));
+
+  --paper-bg: var(--forest-pine);
+  --sv-header-bg: var(--forest-elevated);
+  --sv-header-border: var(--forest-divider);
+  --sv-header-text: var(--forest-cream);
+  --sv-inline-code-bg: var(--forest-soft-green);
+  --sv-inline-code-border: var(--forest-divider);
+  --sv-inline-code-text: var(--forest-cream);
+  --sv-card-bg: var(--forest-moss);
+  --sv-card-border: var(--forest-divider);
+  --sv-inset-bg: var(--forest-inset);
+  --sv-inset-border: var(--forest-divider);
+  --sv-text-main: var(--forest-cream);
+  --sv-text-muted: var(--forest-sage);
+  --sv-text-accent: var(--forest-amber);
+  --sv-primary-bg: var(--forest-amber);
+  --sv-primary-border: var(--forest-amber);
+  --sv-primary-text: var(--forest-pine);
+  --sv-cta-soft-bg: var(--forest-soft-amber);
+  --sv-cta-soft-border: var(--forest-divider);
+  --sv-cta-soft-text: var(--forest-amber-ink);
+  --sv-divider: var(--forest-divider);
+  --sv-spotlight-bg: var(--forest-soft-green);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+
+  /* Palette aliases keep shared utility variants such as hover and focus themed. */
+  --color-white: var(--forest-cream);
+  --color-black: var(--forest-pine);
+  --color-stone-50: var(--forest-inset);
+  --color-stone-100: var(--forest-inset);
+  --color-stone-200: var(--forest-divider);
+  --color-stone-300: var(--forest-divider);
+  --color-stone-400: var(--forest-sage);
+  --color-stone-500: var(--forest-sage);
+  --color-stone-600: var(--forest-sage);
+  --color-stone-700: var(--forest-cream);
+  --color-stone-900: var(--forest-pine);
+  --color-zinc-400: var(--forest-sage);
+  --color-slate-100: var(--forest-pine);
+  --color-slate-600: var(--forest-sage);
+  --color-slate-700: var(--forest-sage);
+  --color-slate-800: var(--forest-cream);
+  --color-slate-900: var(--forest-cream);
+  --color-slate-950: var(--forest-cream);
+  --color-blue-50: var(--forest-soft-amber);
+  --color-blue-100: var(--forest-soft-amber);
+  --color-blue-200: var(--forest-divider);
+  --color-blue-300: var(--forest-divider);
+  --color-blue-400: var(--forest-amber-ink);
+  --color-blue-500: var(--forest-amber-ink);
+  --color-blue-600: var(--forest-amber-ink);
+  --color-blue-700: var(--forest-amber-ink);
+  --color-blue-800: var(--forest-amber-ink);
+  --color-blue-900: var(--forest-amber-ink);
+  --color-blue-950: var(--forest-amber-ink);
+  --color-indigo-50: var(--forest-soft-amber);
+  --color-indigo-100: var(--forest-soft-amber);
+  --color-indigo-200: var(--forest-divider);
+  --color-indigo-800: var(--forest-amber-ink);
+  --color-indigo-900: var(--forest-amber-ink);
+  --color-amber-50: var(--forest-soft-amber);
+  --color-amber-100: var(--forest-soft-amber);
+  --color-amber-200: var(--forest-divider);
+  --color-amber-300: var(--forest-divider);
+  --color-amber-400: var(--forest-amber-ink);
+  --color-amber-500: var(--forest-amber-ink);
+  --color-amber-600: var(--forest-amber-ink);
+  --color-amber-700: var(--forest-amber-ink);
+  --color-amber-800: var(--forest-amber-ink);
+  --color-amber-900: var(--forest-amber-ink);
+  --color-amber-950: var(--forest-amber-ink);
+  --color-purple-50: var(--forest-soft-amber);
+  --color-purple-200: var(--forest-divider);
+  --color-purple-800: var(--forest-amber-ink);
+  --color-orange-50: var(--forest-soft-amber);
+  --color-orange-300: var(--forest-divider);
+  --color-orange-600: var(--forest-amber-ink);
+  --color-orange-800: var(--forest-amber-ink);
+  --color-red-50: var(--forest-soft-error);
+  --color-red-100: var(--forest-soft-error);
+  --color-red-200: var(--forest-soft-error);
+  --color-red-300: var(--forest-divider);
+  --color-red-400: var(--forest-error-ink);
+  --color-red-500: var(--forest-error-ink);
+  --color-red-600: var(--forest-error-ink);
+  --color-red-700: var(--forest-error-ink);
+  --color-red-800: var(--forest-error-ink);
+  --color-red-900: var(--forest-error-ink);
+  --color-red-950: var(--forest-error-ink);
+  --color-rose-50: var(--forest-soft-error);
+  --color-rose-200: var(--forest-soft-error);
+  --color-rose-800: var(--forest-error-ink);
+  --color-emerald-50: var(--forest-soft-success);
+  --color-emerald-200: var(--forest-divider);
+  --color-emerald-300: var(--forest-divider);
+  --color-emerald-400: var(--forest-green-ink);
+  --color-emerald-500: var(--forest-green-ink);
+  --color-emerald-600: var(--forest-green-ink);
+  --color-emerald-700: var(--forest-green-ink);
+  --color-emerald-800: var(--forest-green-ink);
+  --color-emerald-900: var(--forest-green-ink);
+  --color-emerald-950: var(--forest-green-ink);
+  --color-teal-50: var(--forest-soft-success);
+  --color-teal-200: var(--forest-divider);
+  --color-teal-600: var(--forest-green-ink);
+  --color-teal-800: var(--forest-green-ink);
+  --color-green-100: var(--forest-soft-success);
+  --color-green-800: var(--forest-green-ink);
+}
+
+html[data-theme="warm-forest"],
+html[data-theme="warm-forest"] :is(body, #root, .app-shell, .app-frame, .sv-safe-top-barrier) {
+  background-color: var(--forest-pine);
+  color: var(--forest-cream);
+}
+
+html[data-theme="warm-forest"] .sv-safe-top-barrier { height: var(--safe-top); }
+html[data-theme="warm-forest"] .pt-safe { padding-top: calc(var(--safe-top) + 12px); }
+
+html[data-theme="warm-forest"] :is(.bg-white, .bg-white\/70, .bg-white\/85, .bg-white\/90) {
+  background-color: var(--forest-moss);
+}
+html[data-theme="warm-forest"] :is(.bg-white\/95, .bg-slate-700, .bg-slate-800, [role="dialog"]) {
+  background-color: var(--forest-elevated);
+}
+html[data-theme="warm-forest"] :is(.bg-\[\#f1efe9\], .bg-\[\#faf9f6\]) {
+  background-color: var(--forest-pine);
+}
+html[data-theme="warm-forest"] :is([role="dialog"].bg-\[\#faf9f6\], .sv-fullscreen-bg) {
+  background-color: var(--forest-elevated);
+}
+html[data-theme="warm-forest"] :is(.bg-slate-950\/45, .bg-slate-950\/55) {
+  background-color: rgb(17 25 22 / 68%);
+}
+html[data-theme="warm-forest"] .bg-slate-950\/90 { background-color: var(--forest-elevated); }
+
+html[data-theme="warm-forest"] :is(.bg-slate-900, .bg-slate-950, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-blue-900,
+  .bg-amber-400, .bg-amber-500, .bg-amber-600),
+html[data-theme="warm-forest"] :is(.hover\:bg-blue-900:hover, .hover\:bg-slate-800:hover) {
+  background-color: var(--forest-amber);
+  color: var(--forest-pine);
+}
+html[data-theme="warm-forest"] :is(.bg-red-600, .bg-red-700),
+html[data-theme="warm-forest"] .hover\:bg-red-800:hover {
+  background-color: var(--forest-error);
+  color: var(--forest-pine);
+}
+html[data-theme="warm-forest"] :is(.bg-emerald-400, .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-teal-600) {
+  background-color: var(--forest-success);
+  color: var(--forest-pine);
+}
+html[data-theme="warm-forest"] :is(.hover\:bg-white:hover, .focus\:bg-white:focus) {
+  background-color: var(--forest-elevated);
+}
+
+html[data-theme="warm-forest"] nav [aria-current="page"] > :last-child {
+  color: var(--forest-amber-ink);
+}
+html[data-theme="warm-forest"] :is(.sv-drill-tab, .sv-fluency-tab)[data-active="true"],
+html[data-theme="warm-forest"] [data-settings-tab][aria-pressed="true"] {
+  background-color: var(--forest-amber);
+  color: var(--forest-pine);
+}
+html[data-theme="warm-forest"] [data-settings-tab] { transition-property: background-color; }
+
+/* Fade the shell on a theme change without interpolating foreground and
+   background independently on individual controls. */
+html[data-theme="warm-forest"] :is(.transition, .transition-all, .transition-colors) {
+  transition-property: opacity, transform;
+}
+
+html[data-theme="warm-forest"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  background-color: var(--forest-inset);
+  border-color: var(--forest-divider);
+  color: var(--forest-cream);
+  accent-color: var(--forest-amber);
+}
+html[data-theme="warm-forest"] :is(input, textarea)::placeholder {
+  color: var(--forest-sage);
+  opacity: 1;
+}
+html[data-theme="warm-forest"] :is(button, input, textarea, select, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--forest-amber);
+  outline-offset: 2px;
+}
+html[data-theme="warm-forest"] ::selection {
+  background-color: var(--forest-amber);
+  color: var(--forest-pine);
+}
+
+html[data-theme="warm-forest"] .grammar-der {
+  --gender-color: var(--forest-der);
+  --gender-tint: rgb(118 158 184 / 16%);
+}
+html[data-theme="warm-forest"] .grammar-die {
+  --gender-color: var(--forest-die);
+  --gender-tint: rgb(212 122 106 / 16%);
+}
+html[data-theme="warm-forest"] .grammar-das {
+  --gender-color: var(--forest-das);
+  --gender-tint: rgb(130 179 126 / 16%);
+}
+html[data-theme="warm-forest"] :is(.grammar-der, .grammar-die, .grammar-das) {
+  color: color-mix(in srgb, var(--gender-color) 70%, var(--forest-cream));
+}
+html[data-theme="warm-forest"] .grammar-gender:is(.grammar-der, .grammar-die, .grammar-das) {
+  color: color-mix(in srgb, var(--gender-color) 70%, var(--forest-cream));
+  background-color: var(--gender-tint);
+  border-color: color-mix(in srgb, var(--gender-color) 30%, var(--forest-divider));
+}
+
+html[data-theme="warm-forest"] :is(.sv-case-nom, .sv-case-gen) {
+  background-color: var(--forest-soft-amber) !important;
+  border-color: var(--forest-divider) !important;
+  color: var(--forest-amber-ink) !important;
+}
+html[data-theme="warm-forest"] .sv-case-akk {
+  background-color: var(--forest-soft-error) !important;
+  border-color: var(--forest-divider) !important;
+  color: var(--forest-error-ink) !important;
+}
+html[data-theme="warm-forest"] .sv-case-dat {
+  background-color: var(--forest-soft-success) !important;
+  border-color: var(--forest-divider) !important;
+  color: var(--forest-green-ink) !important;
+}
+
+html[data-theme="warm-forest"] :is(.sv-quiz-opt[data-state="correct"], .sv-quiz-feedback[data-correct="true"],
+  .sv-cloze-hit, .sv-chapter-progress[data-complete="true"], .sv-read-dot[data-read="true"],
+  .sv-mark-read-btn[data-read="true"], .sv-mask-cell[data-revealed="true"], .sv-token-object, .sv-token-timeplace) {
+  background-color: var(--forest-soft-success);
+  border-color: var(--forest-success);
+  color: var(--forest-green-ink);
+}
+html[data-theme="warm-forest"] :is(.sv-quiz-opt[data-state="wrong"], .sv-quiz-feedback[data-correct="false"],
+  .sv-cloze-miss, .sv-token-verb, .sv-token-negation) {
+  background-color: var(--forest-soft-error);
+  border-color: var(--forest-error);
+  color: var(--forest-error-ink);
+}
+html[data-theme="warm-forest"] :is(.sv-cloze-blank, .sv-callout[data-tone="warning"], .sv-token-subject, .sv-token-case,
+  .sv-token-ending, .sv-token-prep, .sv-token-connector) {
+  background-color: var(--forest-soft-amber);
+  border-color: var(--forest-amber);
+  color: var(--forest-amber-ink);
+}
+html[data-theme="warm-forest"] .sv-token-neutral {
+  background-color: var(--forest-inset);
+  border-color: var(--forest-divider);
+  color: var(--forest-cream);
+}
+html[data-theme="warm-forest"] .sv-count-chip {
+  background-color: var(--forest-soft-green);
+  border-color: var(--forest-divider);
+  color: var(--forest-sage);
+}
+html[data-theme="warm-forest"] :is(.sv-md-table-wrap, .sv-md-thead, .sv-md-table td, .sv-md-table th) {
+  border-color: var(--forest-divider);
+  color: var(--forest-cream);
+}
+html[data-theme="warm-forest"] .sv-md-table tbody .sv-md-row:nth-child(even) {
+  background-color: var(--forest-inset);
+}
+html[data-theme="warm-forest"] :is(.sv-md-row.opacity-35, [data-locked="true"] .sv-milestone-card) {
+  opacity: 1;
+}
+html[data-theme="warm-forest"] .sv-md-row.opacity-35 td {
+  color: var(--forest-sage);
+}
+
+[data-theme-preview="warm-forest"] {
+  background-color: var(--forest-moss);
+  border-color: var(--forest-divider);
+  color: var(--forest-cream);
+}
+[data-theme-preview="warm-forest"] .forest-preview-swatch { background-color: var(--forest-amber); }
+[data-theme-preview="warm-forest"] .forest-preview-note { color: var(--forest-sage); }
+[data-theme-preview="warm-forest"] svg { color: var(--forest-amber); }
+[data-theme-preview="warm-forest"][aria-pressed="true"],
+html[data-theme="warm-forest"] [data-theme-preview][aria-pressed="true"] {
+  outline: 2px solid var(--forest-amber);
+  outline-offset: 2px;
+}
+html[data-theme="warm-forest"] [data-theme-preview="polished"] :is(.text-stone-500, .text-amber-600) {
+  color: #57534e;
+}
+html[data-theme="warm-forest"] [data-theme-preview="spiderverse"] .text-zinc-400 {
+  color: #a1a1aa;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body, .app-shell, .app-frame, .sv-safe-top-barrier {
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+}

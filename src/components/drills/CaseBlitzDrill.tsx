@@ -1,3 +1,4 @@
+import { InteractiveSentence } from '../InteractiveSentence';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -84,6 +85,8 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
       done: score.total,
     });
   }, [index, pool.length, score.right, score.total, onProgressChange]);
+
+  const sentence = item ? `${item.sentenceBefore} ${item.answer} ${item.sentenceAfter}`.trim() : '';
 
   const handlePick = async (choice: string) => {
     if (!item || picked !== null) return;
@@ -272,19 +275,22 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
             {/* Cloze Sentence */}
             <div className="my-6 rounded-2xl border border-stone-200/80 bg-stone-50/70 p-4 text-center">
               <p className="font-editorial text-xl font-bold leading-relaxed text-slate-950">
-                {item.sentenceBefore && <span>{item.sentenceBefore} </span>}
-                <span
-                  className={`mx-1 inline-block min-w-[68px] rounded-xl border-2 px-2.5 py-0.5 font-sans text-lg font-extrabold ${
-                    picked === null
-                      ? 'border-dashed border-blue-400 bg-blue-50/60 text-blue-700'
-                      : picked === item.answer
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                        : 'border-red-500 bg-red-50 text-red-800'
-                  }`}
-                >
-                  {picked ?? '___'}
-                </span>
-                {item.sentenceAfter && <span> {item.sentenceAfter}</span>}
+                <InteractiveSentence text={`${item.sentenceBefore} ___ ${item.sentenceAfter}`.trim()}
+                  context={sentence}
+                  blank={
+                    <span
+                      className={`mx-1 inline-block min-w-[68px] rounded-xl border-2 px-2.5 py-0.5 font-sans text-lg font-extrabold ${
+                        picked === null
+                          ? 'border-dashed border-blue-400 bg-blue-50/60 text-blue-700'
+                          : picked === item.answer
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                            : 'border-red-500 bg-red-50 text-red-800'
+                      }`}
+                    >
+                      {picked === null ? '___' : <InteractiveSentence text={picked} context={sentence} />}
+                    </span>
+                  }
+                />
               </p>
             </div>
 

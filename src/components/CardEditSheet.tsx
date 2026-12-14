@@ -189,6 +189,7 @@ export const CardEditSheet: React.FC<CardEditSheetProps> = ({
 
   return (
     <BottomSheet
+      label="Edit vocabulary card"
       open={open}
       onClose={onClose}
       dismissDisabled={saving}

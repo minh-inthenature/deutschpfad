@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useBackHandler } from '../context/BackNavigationContext';
+import { useBackHandler, useBackNavigationScope } from '../context/BackNavigationContext';
 
 interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
+  label?: string;
   dismissDisabled?: boolean;
   backdropClassName?: string;
   sheetClassName?: string;
@@ -32,14 +33,30 @@ function findScrollableAncestor(
 }
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
-  open,
+  open: requestedOpen,
   onClose,
+  label = 'Details',
   dismissDisabled = false,
   backdropClassName = 'bg-slate-950/55 backdrop-blur-[2px]',
   sheetClassName = 'flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-paper shadow-2xl pb-safe',
   portal = false,
   children,
 }) => {
+  const open = useBackNavigationScope() && requestedOpen;
+  const settleDrag = (sheet: HTMLElement, backdrop: HTMLElement, dismiss: boolean) => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (dismiss && reduceMotion) {
+      onCloseRef.current();
+      return;
+    }
+    sheet.style.transition = reduceMotion ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+    backdrop.style.transition = reduceMotion ? 'none' : 'opacity 200ms ease-out';
+    sheet.style.transform = dismiss ? 'translate3d(0, 100%, 0)' : 'translate3d(0, 0, 0)';
+    backdrop.style.opacity = dismiss ? '0' : '1';
+    if (dismiss) dismissTimerRef.current = window.setTimeout(() => onCloseRef.current(), 200);
+  };
+
+  const stopPointerDragRef = useRef<(() => void) | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<HTMLDivElement | null>(null);
@@ -51,6 +68,60 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   dismissDisabledRef.current = dismissDisabled;
 
   useBackHandler(open && !dismissDisabled, onClose);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const sheet = sheetRef.current;
+    const backdrop = backdropRef.current;
+    if (!sheet || !backdrop) return;
+    const trigger = document.activeElement;
+    sheet.focus({ preventScroll: true });
+
+    const viewport = window.visualViewport;
+    const fitViewport = () => {
+      if (!viewport) return;
+      const keyboardVisible = viewport.scale === 1 && viewport.height < window.innerHeight - 1;
+      backdrop.style.bottom = keyboardVisible
+        ? `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`
+        : '';
+      sheet.style.maxHeight = keyboardVisible ? `${viewport.height * 0.9}px` : '';
+    };
+    fitViewport();
+    viewport?.addEventListener('resize', fitViewport);
+    viewport?.addEventListener('scroll', fitViewport);
+    return () => {
+      viewport?.removeEventListener('resize', fitViewport);
+      viewport?.removeEventListener('scroll', fitViewport);
+      stopPointerDragRef.current?.();
+      if (trigger instanceof HTMLElement && trigger.isConnected &&
+        (document.activeElement === document.body || sheet.contains(document.activeElement))) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
+  const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Escape' && !dismissDisabled) {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'button, input, select, textarea, a[href], [tabindex]',
+    )).filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') &&
+      !control.closest('[inert]') && control.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (!first || (event.shiftKey && document.activeElement === first) ||
+      (!event.shiftKey && document.activeElement === last) ||
+      document.activeElement === event.currentTarget) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
 
   // Reset inline styles when opened
   useEffect(() => {
@@ -139,6 +210,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             return;
           }
           dragging = true;
+          sheet.style.animation = 'none';
+          backdrop.style.animation = 'none';
           sheet.style.transition = 'none';
           backdrop.style.transition = 'none';
         } else {
@@ -171,20 +244,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       const shouldDismiss =
         !cancelled && (offset > 100 || offset > sheetHeight * 0.25 || vy > 0.55);
 
-      if (shouldDismiss) {
-        sheet.style.transition = 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)';
-        sheet.style.transform = 'translate3d(0, 100%, 0)';
-        backdrop.style.transition = 'opacity 200ms ease-out';
-        backdrop.style.opacity = '0';
-        dismissTimerRef.current = window.setTimeout(() => {
-          onCloseRef.current();
-        }, 200);
-      } else {
-        sheet.style.transition = 'transform 320ms cubic-bezier(0.22, 1.2, 0.36, 1)';
-        sheet.style.transform = 'translate3d(0, 0, 0)';
-        backdrop.style.transition = 'opacity 250ms ease-out';
-        backdrop.style.opacity = '1';
-      }
+      settleDrag(sheet, backdrop, shouldDismiss);
       resetGesture();
     };
 
@@ -217,6 +277,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     let vy = 0;
     let offset = 0;
 
+    sheet.style.animation = 'none';
+    backdrop.style.animation = 'none';
     sheet.style.transition = 'none';
     backdrop.style.transition = 'none';
 
@@ -235,28 +297,23 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       );
     };
 
-    const onUp = () => {
+    const stopDrag = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-
-      const sheetHeight = sheet.offsetHeight || 400;
-      if (offset > 100 || offset > sheetHeight * 0.25 || vy > 0.55) {
-        sheet.style.transition = 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)';
-        sheet.style.transform = 'translate3d(0, 100%, 0)';
-        backdrop.style.transition = 'opacity 200ms ease-out';
-        backdrop.style.opacity = '0';
-        dismissTimerRef.current = window.setTimeout(() => {
-          onCloseRef.current();
-        }, 200);
-      } else {
-        sheet.style.transition = 'transform 320ms cubic-bezier(0.22, 1.2, 0.36, 1)';
-        sheet.style.transform = 'translate3d(0, 0, 0)';
-        backdrop.style.transition = 'opacity 250ms ease-out';
-        backdrop.style.opacity = '1';
-      }
+      stopPointerDragRef.current = null;
     };
 
+    const onUp = (event: PointerEvent) => {
+      stopDrag();
+      const sheetHeight = sheet.offsetHeight || 400;
+      const shouldDismiss = event.type !== 'pointercancel' &&
+        (offset > 100 || offset > sheetHeight * 0.25 || vy > 0.55);
+      settleDrag(sheet, backdrop, shouldDismiss);
+    };
+
+    stopPointerDragRef.current?.();
+    stopPointerDragRef.current = stopDrag;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -267,14 +324,19 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const content = (
     <div
       ref={backdropRef}
-      className={`fixed inset-0 z-50 flex items-end justify-center ${backdropClassName}`}
+      className={`fixed inset-0 z-50 flex items-end justify-center sheet-backdrop-enter ${backdropClassName}`}
       onClick={() => {
         if (!dismissDisabled) onClose();
       }}
     >
       <div
         ref={sheetRef}
-        className={sheetClassName}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
+        className={`sheet-enter ${sheetClassName}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div

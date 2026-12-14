@@ -1,3 +1,5 @@
+import { InteractiveGrammarPrompt } from './InteractiveGrammarPrompt';
+import { InteractiveSentence } from './InteractiveSentence';
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Flame, RotateCcw, XCircle } from 'lucide-react';
 import type { GrammarChapter, MasteryQuestion } from '../types/grammar';
@@ -11,6 +13,7 @@ export interface GrammarQuestionCardProps {
   chapter: GrammarChapter;
   question: MasteryQuestion;
   isWeakPriority?: boolean;
+  interactivePrompt?: boolean;
   onSubmitAnswer: (result: {
     isCorrect: boolean;
     wrongAnswerLabel: string;
@@ -25,6 +28,7 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
   chapter,
   question,
   isWeakPriority = false,
+  interactivePrompt = false,
   onSubmitAnswer,
   onNext,
   nextLabel = 'Next Item',
@@ -131,7 +135,7 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
         <p className="mb-1 text-[11px] font-bold sv-text-muted">{chapter.title}</p>
 
         <p className="text-sm font-bold leading-snug sv-text-main">
-          <InlineRichText text={question.prompt} />
+          {interactivePrompt ? <InteractiveGrammarPrompt text={question.prompt} /> : <InlineRichText text={question.prompt} />}
         </p>
 
         {qType === 'mcq' && question.options && (
@@ -222,7 +226,11 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {reorderPicked.map((wIdx, pos) => (
+                  {interactivePrompt && submitted ? (
+                    <span className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold">
+                      <InteractiveSentence text={reorderPicked.map((idx) => question.words![idx]).join(' ')} />
+                    </span>
+                  ) : reorderPicked.map((wIdx, pos) => (
                     <button
                       key={`${wIdx}-${pos}`}
                       type="button"

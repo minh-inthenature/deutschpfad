@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { InteractiveSentence } from '../components/InteractiveSentence';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
@@ -22,7 +23,6 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { GRAMMAR_CHAPTERS } from '../data/grammar';
 import {
   computeSm2Update,
   db,
@@ -37,7 +37,6 @@ import {
 } from '../db/database';
 import { stopAudio } from '../services/audioService';
 import { enrichVocabCard } from '../services/cardEnrichService';
-import type { GrammarChapter } from '../types/grammar';
 import {
   buildContextCloze,
   buildContextClozeFromAiQuestion,
@@ -62,7 +61,7 @@ import {
 } from '../components/CardIconButtons';
 import { ContextFillCard } from '../components/ContextFillCard';
 import { AiQuestionPackModal } from '../components/AiQuestionPackModal';
-import { useBackHandler } from '../context/BackNavigationContext';
+import { useBackHandler, useBackNavigationScope } from '../context/BackNavigationContext';
 import { GrammarQuestionCard } from '../components/GrammarQuestionCard';
 import { InlineMistakeNote } from '../components/InlineMistakeNote';
 import { ListeningPractice } from '../components/ListeningPractice';
@@ -83,20 +82,6 @@ type UnifiedReviewEntry =
       cloze?: ContextClozeData;
     }
   | GrammarReviewItem;
-
-type PinnedReviewEntry =
-  | {
-      kind: 'vocab';
-      vocabId: number;
-      vocabVariant: VocabDrillMode;
-    }
-  | {
-      kind: 'grammar';
-      uid: string;
-      chapterId: GrammarChapter['id'];
-      questionId: string;
-      isWeak: boolean;
-    };
 
 interface VocabCheckViewProps {
   activeMistakesCount: number;
@@ -217,6 +202,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   onClearInitialLevel,
   onGoToGrammar,
 }) => {
+  const studyTabActive = useBackNavigationScope();
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
   const grammarProgress = useLiveQuery(() => db.grammarProgress.toArray(), []);
   const activeMistakes = useLiveQuery(
@@ -239,7 +225,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   const [batchTimestamp, setBatchTimestamp] = useState(() => Date.now());
 
   // Pin active batch entries so live Dexie updates never jump cards mid-session
-  const [pinnedEntries, setPinnedEntries] = useState<PinnedReviewEntry[] | null>(null);
+  const [round, setRound] = useState<{ items: UnifiedReviewEntry[]; isFallback: boolean } | null>(null);
   const [index, setIndex] = useState(0);
   const [sessionReviews, setSessionReviews] = useState(0);
   const [sessionCorrect, setSessionCorrect] = useState(0);
@@ -303,7 +289,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   };
 
   const resetSessionCounters = () => {
-    setPinnedEntries(null);
+    setRound(null);
     setIndex(0);
     setSessionReviews(0);
     setSessionCorrect(0);
@@ -422,15 +408,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     () => new Map((vocab ?? []).filter((v) => v.id !== undefined).map((v) => [v.id!, v])),
     [vocab],
   );
-  const chapterById = useMemo(
-    () => new Map(GRAMMAR_CHAPTERS.map((c) => [c.id, c])),
-    [],
-  );
-  const progressByChapterId = useMemo(
-    () => new Map((grammarProgress ?? []).map((p) => [p.chapterId, p])),
-    [grammarProgress],
-  );
-
   const liveQueueInfo = useMemo<{ items: UnifiedReviewEntry[]; isFallback: boolean }>(() => {
     if (!isCoreArena(arenaMode)) {
       return { items: [], isFallback: false };
@@ -558,51 +535,20 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     };
   }, [arenaMode, vocabPools, grammarPool, clozeByVocabId, activeAiPackId, aiQuestionPacks, vocabById]);
 
-  const activeDeck = useMemo<UnifiedReviewEntry[]>(() => {
-    if (!vocab) return [];
-    if (pinnedEntries) {
-      const hydrated: UnifiedReviewEntry[] = [];
-      for (const entry of pinnedEntries) {
-        if (entry.kind === 'vocab') {
-          const card = vocabById.get(entry.vocabId);
-          if (!card) continue;
-          const cloze =
-            entry.vocabVariant === 'context-fill' ? clozeByVocabId.get(entry.vocabId) : undefined;
-          hydrated.push({
-            kind: 'vocab',
-            uid: `v:${entry.vocabId}`,
-            vocab: card,
-            vocabVariant: cloze ? entry.vocabVariant : entry.vocabVariant === 'context-fill' ? 'spell' : entry.vocabVariant,
-            cloze,
-          });
-        } else {
-          const ch = chapterById.get(entry.chapterId);
-          const q = ch?.masteryTest.find((m) => m.id === entry.questionId);
-          const prog = progressByChapterId.get(entry.chapterId);
-          if (ch && q && prog) {
-            hydrated.push({
-              kind: 'grammar',
-              uid: entry.uid,
-              chapter: ch,
-              progress: prog,
-              question: q,
-              isWeak: entry.isWeak,
-            });
-          }
-        }
-      }
-      return hydrated;
-    }
-    return liveQueueInfo.items;
-  }, [
-    vocab,
-    pinnedEntries,
-    vocabById,
-    clozeByVocabId,
-    chapterById,
-    progressByChapterId,
-    liveQueueInfo.items,
-  ]);
+  // Pin question identities and prompts before the first answer or database write.
+  useLayoutEffect(() => {
+    if (!round && liveQueueInfo.items.length > 0) setRound(liveQueueInfo);
+  }, [round, liveQueueInfo]);
+
+  const activeDeck = useMemo(() => {
+    if (!round) return liveQueueInfo.items;
+    return round.items.map((entry): UnifiedReviewEntry => {
+      if (entry.kind !== 'vocab' || entry.vocab.id === undefined) return entry;
+      const card = vocabById.get(entry.vocab.id);
+      if (!card) return entry;
+      return { ...entry, vocab: card, cloze: entry.cloze && { ...entry.cloze, vocab: card } };
+    });
+  }, [round, liveQueueInfo.items, vocabById]);
 
   const currentEntry: UnifiedReviewEntry | undefined = activeDeck[index];
   const currentCard: VocabItem | undefined =
@@ -620,7 +566,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   // Auto-play German pronunciation when Recall Flip Audio-Only mode is active
   useEffect(() => {
     if (
-      isCoreArena(arenaMode) &&
+      studyTabActive && isCoreArena(arenaMode) &&
       currentCard &&
       currentVocabVariant === 'flip' &&
       flipAudioOnly &&
@@ -628,7 +574,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     ) {
       void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german));
     }
-  }, [arenaMode, currentCard?.id, currentVocabVariant, flipAudioOnly, flipped]);
+  }, [studyTabActive, arenaMode, currentCard?.id, currentVocabVariant, flipAudioOnly, flipped]);
 
   const enterArena = (mode: ArenaMode, packIdOverride: number | null = null) => {
     if (document.activeElement instanceof HTMLElement) {
@@ -667,31 +613,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   useBackHandler(arenaMode !== null, exitArena);
   useBackHandler(arenaMode !== null && cefrMenuOpen, () => setCefrMenuOpen(false));
 
-  const ensurePinned = () => {
-    if (!pinnedEntries) {
-      const nextPinned: PinnedReviewEntry[] = activeDeck
-        .map((item): PinnedReviewEntry | null =>
-          item.kind === 'vocab'
-            ? item.vocab.id !== undefined
-              ? {
-                  kind: 'vocab',
-                  vocabId: item.vocab.id,
-                  vocabVariant: item.vocabVariant,
-                }
-              : null
-            : {
-                kind: 'grammar',
-                uid: item.uid,
-                chapterId: item.chapter.id,
-                questionId: item.question.id,
-                isWeak: item.isWeak,
-              },
-        )
-        .filter((x): x is PinnedReviewEntry => Boolean(x));
-      setPinnedEntries(nextPinned);
-    }
-  };
-
   const advanceCard = () => {
     setIndex((i) => i + 1);
     resetPerCardState();
@@ -703,7 +624,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     isCorrect: boolean,
     wrongAnswerLabel: string,
   ): Promise<number | null> => {
-    ensurePinned();
 
     let createdMistakeId: number | null = null;
     if (isCorrect) {
@@ -778,9 +698,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   ): Promise<number | null> => {
     const card = cloze.vocab;
     const isRealVocab = typeof card.id === 'number' && card.id > 0;
-    if (isRealVocab) {
-      ensurePinned();
-    }
 
     const itemTitle = formatWordWithArticle(card.article, card.german);
     let createdMistakeId: number | null = null;
@@ -859,7 +776,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
   const handleFlipRate = async (rating: ReviewRating) => {
     if (!currentCard?.id || pendingFailurePrompt) return;
-    ensurePinned();
     const wasNew = currentCard.status === 'new';
     const sm2 = computeSm2Update(currentCard, rating);
     const itemTitle = formatWordWithArticle(currentCard.article, currentCard.german);
@@ -925,7 +841,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   // ==================== ARTICLE TAP HANDLER ====================
   const handleArticleTap = async (chosen: GermanArticle) => {
     if (!currentCard?.id || articlePick !== null) return;
-    ensurePinned();
     setArticlePick(chosen);
 
     const isCorrect = chosen === currentCard.article;
@@ -982,7 +897,6 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   const handleCheckSpelling = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentCard?.id || spellResult !== 'idle' || !spellInput.trim()) return;
-    ensurePinned();
 
     const cleaned = spellInput.trim().toLowerCase();
     const targetBare = currentCard.german.trim().toLowerCase();
@@ -1435,13 +1349,13 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       {/* Thin Progress Bar */}
       <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full sv-surface-inset">
         <div
-          className="sv-progress-fill h-full rounded-full transition-[width] duration-200"
-          style={{ width: `${topProgressPct}%` }}
+          className="sv-progress-fill h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none"
+          style={{ transform: `scaleX(${topProgressPct / 100})` }}
         />
       </div>
 
       {/* Subtle status cue if extra practice */}
-      {isCoreArena(arenaMode) && !pinnedEntries && liveQueueInfo.isFallback && activeDeck.length > 0 && (
+      {isCoreArena(arenaMode) && (round ?? liveQueueInfo).isFallback && activeDeck.length > 0 && (
         <div className="mb-2.5 flex justify-end">
           <span className="sv-surface-inset rounded-full px-2.5 py-0.5 text-[10px] font-bold sv-text-muted">
             Extra Practice (0 due)
@@ -1478,6 +1392,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           key={currentEntry.uid}
           chapter={currentEntry.chapter}
           question={currentEntry.question}
+          interactivePrompt
           isWeakPriority={currentEntry.isWeak}
           nextLabel={index + 1 < activeDeck.length ? 'Next Item' : 'Finish Round'}
           onSubmitAnswer={({ isCorrect, wrongAnswerLabel }) =>
@@ -1674,7 +1589,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 )}
 
                 <div className="mt-5 rounded-2xl border border-stone-200/80 bg-stone-50 p-3.5 text-left">
-                  <p className="text-sm font-semibold text-slate-900">{currentCard.exampleDe}</p>
+                  <p className="text-sm font-semibold text-slate-900"><InteractiveSentence text={currentCard.exampleDe} /></p>
                   <p className="mt-1 text-xs text-stone-500">{currentCard.exampleEn}</p>
                 </div>
               </div>

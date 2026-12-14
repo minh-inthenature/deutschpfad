@@ -27,7 +27,7 @@ import { AiWordPackModal } from '../components/AiWordPackModal';
 import { BatchSpeedMatch } from '../components/BatchSpeedMatch';
 import { deleteCustomWord } from '../services/customWords';
 import { hasGeminiKey } from '../services/geminiTutor';
-import { useBackHandler } from '../context/BackNavigationContext';
+import { useBackHandler, useBackNavigationScope } from '../context/BackNavigationContext';
 
 interface LearnViewProps {
   focusWordId?: number | null;
@@ -42,9 +42,10 @@ export const LearnView: React.FC<LearnViewProps> = ({
   initialLevel,
   onClearInitialLevel,
 }) => {
+  const studyTabActive = useBackNavigationScope();
   const allVocab = useLiveQuery(() => db.vocab.toArray(), []);
   const allVocabRef = useRef<VocabItem[]>([]);
-  if (allVocab && allVocab.length > 0) {
+  if (allVocab) {
     allVocabRef.current = allVocab;
   }
 
@@ -103,42 +104,39 @@ export const LearnView: React.FC<LearnViewProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'de'));
   }, [allVocab, levelFilter]);
 
-  // Compute sessionDeck via useMemo whenever:
-  // - Learn screen mounts (initial load when allVocab length becomes > 0)
-  // - selectedLevel changes
-  // - selectedTopic changes
-  // - shuffleSeed increments
-  // Note: learnedIds is NOT in the useMemo dependencies so tapping Start Practicing
-  // or Skip/Next does NOT re-shuffle the deck mid-session!
-  const sessionDeck = useMemo(() => {
-    const list = allVocabRef.current.length > 0 ? allVocabRef.current : (allVocab ?? []);
-    if (list.length === 0) return [];
-
-    const filtered = list.filter((w) => {
-      if (levelFilter !== 'ALL' && w.level !== levelFilter) return false;
-      if (topicFilter !== 'ALL' && w.topic !== topicFilter) return false;
-      return true;
-    });
-
-    // Partition into unlearned words (!learnedIds.has(w.id)) and already-learned words
-    const learnedIds = new Set(
-      list.filter((w) => w.status !== 'new' && w.id != null).map((w) => w.id!)
+  const vocabReady = allVocab !== undefined;
+  const deckOrder = useMemo(() => {
+    const matching = allVocabRef.current.filter((word) =>
+      (levelFilter === 'ALL' || word.level === levelFilter) &&
+      (topicFilter === 'ALL' || word.topic === topicFilter),
     );
+    const order = [
+      ...shuffleArray(matching.filter((word) => word.status === 'new')),
+      ...shuffleArray(matching.filter((word) => word.status !== 'new')),
+    ].map((word) => word.id);
+    const focusIndex = order.indexOf(pinnedFocusId ?? undefined);
+    if (pinnedFocusId !== null && focusIndex > 0) {
+      order.splice(focusIndex, 1);
+      order.unshift(pinnedFocusId);
+    }
+    return order;
+  }, [levelFilter, topicFilter, shuffleSeed, pinnedFocusId, vocabReady]);
 
-    const unlearnedWords = filtered.filter((w) => !learnedIds.has(w.id!));
-    const learnedWords = filtered.filter((w) => learnedIds.has(w.id!));
-
-    const deck = [...shuffleArray(unlearnedWords), ...shuffleArray(learnedWords)];
-    if (pinnedFocusId) {
-      const idx = deck.findIndex((w) => w.id === pinnedFocusId);
-      if (idx > 0) {
-        const [target] = deck.splice(idx, 1);
-        deck.unshift(target);
+  const sessionDeck = useMemo(() => {
+    const remaining = new Map((allVocab ?? [])
+      .filter((word) => (levelFilter === 'ALL' || word.level === levelFilter) &&
+        (topicFilter === 'ALL' || word.topic === topicFilter))
+      .map((word) => [word.id, word]));
+    const ordered: VocabItem[] = [];
+    for (const id of deckOrder) {
+      const word = remaining.get(id);
+      if (word) {
+        ordered.push(word);
+        remaining.delete(id);
       }
     }
-    return deck;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levelFilter, topicFilter, shuffleSeed, pinnedFocusId, allVocab ? allVocab.length : 0]);
+    return [...ordered, ...remaining.values()];
+  }, [allVocab, deckOrder, levelFilter, topicFilter]);
 
   useEffect(() => {
     if (!focusWordId) return;
@@ -186,14 +184,14 @@ export const LearnView: React.FC<LearnViewProps> = ({
 
   useEffect(() => {
     if (
-      learnMode === 'batch' &&
+      studyTabActive && learnMode === 'batch' &&
       (batchStep === 'expose' || batchStep === 'retry-expose') &&
       batchAutoSpeak &&
       currentCard
     ) {
       void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german));
     }
-  }, [learnMode, batchStep, batchCardIdx, batchAutoSpeak, currentCard?.id]);
+  }, [studyTabActive, learnMode, batchStep, batchCardIdx, batchAutoSpeak, currentCard?.id]);
 
   const commitBatchWords = async (wordsToCommit: VocabItem[], missedRound1Count: number) => {
     const now = Date.now();
@@ -580,13 +578,10 @@ export const LearnView: React.FC<LearnViewProps> = ({
               </div>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
                 <div
-                  className="h-full rounded-full bg-blue-700 transition-[width] duration-200"
+                  className="h-full w-full origin-left rounded-full bg-blue-700 transition-transform duration-200 motion-reduce:transition-none"
                   style={{
-                    width: `${Math.round(
-                      ((batchCardIdx + 1) /
-                        Math.max(1, (batchStep === 'retry-expose' ? retryWords : batchWords).length)) *
-                        100,
-                    )}%`,
+                    transform: `scaleX(${(batchCardIdx + 1) /
+                      Math.max(1, (batchStep === 'retry-expose' ? retryWords : batchWords).length)})`,
                   }}
                 />
               </div>

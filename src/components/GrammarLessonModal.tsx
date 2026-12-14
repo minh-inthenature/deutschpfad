@@ -661,7 +661,7 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                       type="button"
                       onClick={() => void speakGerman(chapter.formulaBox.exampleDe!, 0.9)}
                       aria-label="Pronounce formula example"
-                      className="sv-pill-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-90"
+                      className="sv-pill-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-90"
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                     </button>
@@ -724,7 +724,7 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                             type="button"
                             onClick={() => void speakGerman(ex.de, 0.9)}
                             aria-label={`Pronounce ${ex.de}`}
-                            className="sv-pill-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full active:scale-90"
+                            className="sv-pill-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-90"
                           >
                             <Volume2 className="h-3.5 w-3.5" />
                           </button>

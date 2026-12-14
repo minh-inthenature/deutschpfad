@@ -70,11 +70,25 @@ export const DictionaryView: React.FC = () => {
   const [editingVocabCard, setEditingVocabCard] = useState<VocabItem | null>(null);
   const [rowEnrichStates, setRowEnrichStates] = useState<Record<string, EnrichButtonState>>({});
 
-  const [localHits, setLocalHits] = useState<
-    { entry: DictionaryEntry; score: number; matchedAlias?: string }[]
-  >([]);
-  const [liveHits, setLiveHits] = useState<DictionaryEntry[]>([]);
-  const [isFetchingLive, setIsFetchingLive] = useState(false);
+  const searchTerm = query.trim();
+  const latestSearchTerm = useRef(searchTerm);
+  latestSearchTerm.current = searchTerm;
+  const [localSearch, setLocalSearch] = useState<{
+    term: string;
+    hits: Awaited<ReturnType<typeof searchLocalDictionary>>;
+    failed?: boolean;
+  }>();
+  const [liveSearch, setLiveSearch] = useState<{
+    term: string;
+    hits: DictionaryEntry[];
+    failed?: boolean;
+  }>();
+  const [searchRevision, setSearchRevision] = useState(0);
+  const localLoading = Boolean(searchTerm && localSearch?.term !== searchTerm);
+  const liveEnabled = isOnline && searchTerm.length >= 2;
+  const isFetchingLive = liveEnabled && liveSearch?.term !== searchTerm;
+  const localFailed = localSearch?.term === searchTerm && localSearch.failed;
+  const liveFailed = liveEnabled && liveSearch?.term === searchTerm && liveSearch.failed;
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -133,9 +147,11 @@ export const DictionaryView: React.FC = () => {
     setAiSaved(false);
     try {
       const def = await defineWordWithAI(trimmed);
-      setAiDefinedWord(def);
+      if (latestSearchTerm.current === trimmed) setAiDefinedWord(def);
     } catch (err) {
-      setAiDefineError(err instanceof Error ? err.message : 'AI lookup failed.');
+      if (latestSearchTerm.current === trimmed) {
+        setAiDefineError(err instanceof Error ? err.message : 'AI lookup failed.');
+      }
     } finally {
       setAiDefining(false);
     }
@@ -143,12 +159,19 @@ export const DictionaryView: React.FC = () => {
 
   const handleSaveAiWord = async () => {
     if (!aiDefinedWord || aiSaved) return;
-    const { added } = await addCustomWords([aiDefinedWord]);
-    setAiSaved(true);
+    const term = searchTerm;
+    let added: Awaited<ReturnType<typeof addCustomWords>>['added'];
+    try {
+      ({ added } = await addCustomWords([aiDefinedWord]));
+    } catch {
+      showToast('Could not save this word. Try again.');
+      return;
+    }
+    if (latestSearchTerm.current === term) setAiSaved(true);
     if (added.length > 0) {
       showToast(`Saved "${aiDefinedWord.word}" to your deck!`);
       // Refresh local search hits immediately
-      void searchLocalDictionary(query.trim()).then(setLocalHits);
+      setSearchRevision((previous) => previous + 1);
     } else {
       showToast(`"${aiDefinedWord.word}" is already in your deck.`);
     }
@@ -166,55 +189,42 @@ export const DictionaryView: React.FC = () => {
     };
   }, []);
 
-  // Instant local search + 350ms debounced online Wiktionary/MyMemory lookup
   useEffect(() => {
     setAiDefinedWord(null);
     setAiDefineError(null);
     setAiSaved(false);
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setLocalHits([]);
-      setLiveHits([]);
-      setIsFetchingLive(false);
-      return;
-    }
+  }, [searchTerm]);
 
-    let cancelled = false;
+  useEffect(() => {
+    setLocalSearch(undefined);
+    if (!searchTerm) return;
+    let current = true;
+    void searchLocalDictionary(searchTerm).then(
+      (hits) => { if (current) setLocalSearch({ term: searchTerm, hits }); },
+      () => { if (current) setLocalSearch({ term: searchTerm, hits: [], failed: true }); },
+    );
+    return () => { current = false; };
+  }, [searchTerm, searchRevision]);
 
-    // 1. Instant local search in Dexie (dictionaryCache + vocab)
-    void searchLocalDictionary(trimmed).then((hits) => {
-      if (!cancelled) setLocalHits(hits);
-    });
-
-    // 2. Debounced (350ms) live lookup when online
-    if (!isOnline || trimmed.length < 2) {
-      setLiveHits([]);
-      setIsFetchingLive(false);
-      return;
-    }
-
+  useEffect(() => {
+    setLiveSearch(undefined);
+    if (!liveEnabled) return;
     const controller = new AbortController();
-    setIsFetchingLive(true);
-
     const timer = window.setTimeout(() => {
-      void fetchAndCacheLiveLookup(trimmed, controller.signal)
-        .then((fetched) => {
-          if (!cancelled) {
-            setLiveHits(fetched);
-            setIsFetchingLive(false);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setIsFetchingLive(false);
-        });
+      void fetchAndCacheLiveLookup(searchTerm, controller.signal).then(
+        (hits) => {
+          if (!controller.signal.aborted) setLiveSearch({ term: searchTerm, hits });
+        },
+        () => {
+          if (!controller.signal.aborted) setLiveSearch({ term: searchTerm, hits: [], failed: true });
+        },
+      );
     }, 350);
-
     return () => {
-      cancelled = true;
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, isOnline]);
+  }, [searchTerm, liveEnabled, searchRevision]);
 
   const cachedById = useMemo(() => {
     const map = new Map<number, DictionaryEntry>();
@@ -283,13 +293,13 @@ export const DictionaryView: React.FC = () => {
       { entry: DictionaryEntry; matchedAlias?: string; isLive?: boolean }
     >();
 
-    for (const hit of localHits) {
+    for (const hit of localSearch?.term === searchTerm ? localSearch.hits : []) {
       if (!applyFilter(hit.entry)) continue;
       const key = `${hit.entry.german.toLowerCase()}|${hit.entry.partOfSpeech}`;
       byKey.set(key, { entry: hit.entry, matchedAlias: hit.matchedAlias });
     }
 
-    for (const live of liveHits) {
+    for (const live of liveEnabled && liveSearch?.term === searchTerm ? liveSearch.hits : []) {
       if (!applyFilter(live)) continue;
       const key = `${live.german.toLowerCase()}|${live.partOfSpeech}`;
       if (!byKey.has(key)) {
@@ -298,7 +308,7 @@ export const DictionaryView: React.FC = () => {
     }
 
     return Array.from(byKey.values());
-  }, [localHits, liveHits, filter]);
+  }, [localSearch, liveSearch, searchTerm, liveEnabled, filter, customWordKeys]);
 
   const resetViewportScroll = () => {
     window.scrollTo(0, 0);
@@ -368,7 +378,7 @@ export const DictionaryView: React.FC = () => {
     });
     showToast(`Deleted "${entry.german}" from your custom deck.`);
     if (query.trim()) {
-      void searchLocalDictionary(query.trim()).then(setLocalHits);
+      setSearchRevision((previous) => previous + 1);
     }
   };
 
@@ -381,7 +391,7 @@ export const DictionaryView: React.FC = () => {
       setRowEnrichStates((prev) => ({ ...prev, [rowKey]: 'success' }));
       showToast(`Enriched "${updated.german}"`);
       if (query.trim()) {
-        void searchLocalDictionary(query.trim()).then(setLocalHits);
+        setSearchRevision((previous) => previous + 1);
       }
       setTimeout(() => {
         setRowEnrichStates((prev) => ({ ...prev, [rowKey]: 'idle' }));
@@ -740,7 +750,16 @@ export const DictionaryView: React.FC = () => {
               </div>
             )}
 
-            {!isFetchingLive && mergedSearchResults.length === 0 && !aiAvailable && (
+            {(localFailed || liveFailed) && (
+              <div role="status" className="flex items-center justify-between gap-3 text-xs sv-text-muted">
+                <span>{localFailed ? 'Local dictionary search failed.' : 'Online lookup is unavailable.'}</span>
+                <button type="button" className="sv-pill-btn min-h-11 rounded-xl px-3"
+                  onClick={() => setSearchRevision((previous) => previous + 1)}>
+                  Retry
+                </button>
+              </div>
+            )}
+            {!localLoading && !isFetchingLive && !localFailed && !liveFailed && mergedSearchResults.length === 0 && !aiAvailable && (
               <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
                 <Search className="mx-auto h-7 w-7 text-stone-300" />
                 <p className="mt-2 text-sm font-bold text-slate-700">

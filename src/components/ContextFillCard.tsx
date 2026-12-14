@@ -1,3 +1,5 @@
+import { InteractiveSentence } from './InteractiveSentence';
+import { useBackNavigationScope } from '../context/BackNavigationContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -65,6 +67,7 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
   onEditCard,
 }) => {
   const { vocab } = cloze;
+  const studyTabActive = useBackNavigationScope();
   const [preferredMode, setPreferredMode] = useState<'type' | 'choice'>('type');
   const [cardChoiceOverride, setCardChoiceOverride] = useState(false);
   const [typedValue, setTypedValue] = useState('');
@@ -92,12 +95,12 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
 
   // Auto-play full sentence in Audio Context Fill mode and stop audio cleanly on leave
   useEffect(() => {
-    if (!audioMode || submitted) return;
+    if (!studyTabActive || !audioMode || submitted) return;
     void speakGerman(cloze.sentenceDe, 0.92);
     return () => {
       void stopAudio();
     };
-  }, [audioMode, submitted, cloze.sentenceDe]);
+  }, [studyTabActive, audioMode, submitted, cloze.sentenceDe]);
 
   const choices = useMemo(
     () => generateContextClozeChoices(cloze, vocabListRef.current),
@@ -264,18 +267,23 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
               audioMode && !submitted ? 'blur-[5px] select-none' : ''
             }`}
           >
-            <span>{cloze.beforeBlank}</span>
-            {!submitted ? (
-              <span className="sv-cloze-blank mx-0.5 align-baseline">{blankPlaceholder}</span>
-            ) : evalResult?.isCorrect ? (
-              <span className="sv-cloze-hit mx-0.5 align-baseline">{cloze.expectedAnswer}</span>
-            ) : (
-              <>
-                <span className="sv-cloze-miss mx-0.5 align-baseline">{rawUserAnswer}</span>{' '}
-                <span className="sv-cloze-hit mx-0.5 align-baseline">{cloze.expectedAnswer}</span>
-              </>
-            )}
-            <span>{cloze.afterBlank}</span>
+            <InteractiveSentence
+              text={`${cloze.beforeBlank}________${cloze.afterBlank}`}
+              context={cloze.sentenceDe}
+              enabled={!audioMode || submitted}
+              blank={!submitted ? (
+                <span className="sv-cloze-blank mx-0.5 align-baseline">{blankPlaceholder}</span>
+              ) : (
+                <>
+                  {!evalResult?.isCorrect && (
+                    <><span className="sv-cloze-miss mx-0.5 align-baseline">{rawUserAnswer}</span>{' '}</>
+                  )}
+                  <span className="sv-cloze-hit mx-0.5 align-baseline">
+                    <InteractiveSentence text={cloze.expectedAnswer} context={cloze.sentenceDe} />
+                  </span>
+                </>
+              )}
+            />
           </p>
 
           <div className="mt-2.5 flex items-start justify-between gap-2 border-t sv-divider-top pt-2.5">
@@ -290,7 +298,7 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
               type="button"
               onClick={onToggleHideEnglish}
               aria-label="Toggle English translation"
-              className="sv-pill-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full active:scale-90"
+              className="sv-pill-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-90"
             >
               {hideEnglish ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             </button>

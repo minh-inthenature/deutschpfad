@@ -29,26 +29,26 @@ function findClosingSingleStar(text: string, fromIndex: number): number {
   return -1;
 }
 
-function renderCodeInner(text: string): React.ReactNode {
-  if (!text.includes('**')) return text;
+function renderCodeInner(text: string, renderText: (value: string) => React.ReactNode): React.ReactNode {
+  if (!text.includes('**')) return renderText(text);
   const parts: React.ReactNode[] = [];
   let pos = 0;
   let k = 0;
   while (pos < text.length) {
     const start = text.indexOf('**', pos);
     if (start === -1) {
-      parts.push(text.slice(pos));
+      parts.push(renderText(text.slice(pos)));
       break;
     }
     const end = text.indexOf('**', start + 2);
     if (end === -1) {
-      parts.push(text.slice(pos));
+      parts.push(renderText(text.slice(pos)));
       break;
     }
-    if (start > pos) parts.push(text.slice(pos, start));
+    if (start > pos) parts.push(renderText(text.slice(pos, start)));
     parts.push(
       <strong key={k++} className="font-extrabold">
-        {text.slice(start + 2, end)}
+        {renderText(text.slice(start + 2, end))}
       </strong>,
     );
     pos = end + 2;
@@ -56,7 +56,10 @@ function renderCodeInner(text: string): React.ReactNode {
   return parts;
 }
 
-export function renderInline(text: string): React.ReactNode[] {
+export function renderInline(
+  text: string,
+  renderText: (value: string) => React.ReactNode = (value) => value,
+): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
   let pos = 0;
   let key = 0;
@@ -64,7 +67,7 @@ export function renderInline(text: string): React.ReactNode[] {
 
   const flushPlain = () => {
     if (plainBuffer) {
-      tokens.push(plainBuffer);
+      tokens.push(renderText(plainBuffer));
       plainBuffer = '';
     }
   };
@@ -84,7 +87,7 @@ export function renderInline(text: string): React.ReactNode[] {
               inner.length <= 16 ? 'whitespace-nowrap' : ''
             }`}
           >
-            {renderCodeInner(inner)}
+            {renderCodeInner(inner, renderText)}
           </code>,
         );
         pos = end + 1;
@@ -97,7 +100,7 @@ export function renderInline(text: string): React.ReactNode[] {
         const inner = text.slice(pos + 2, end);
         tokens.push(
           <strong key={key++} className="font-bold text-slate-950">
-            {renderInline(inner)}
+            {renderInline(inner, renderText)}
           </strong>,
         );
         pos = end + 2;
@@ -110,7 +113,7 @@ export function renderInline(text: string): React.ReactNode[] {
         const inner = text.slice(pos + 1, end);
         tokens.push(
           <em key={key++} className="italic text-slate-700">
-            {renderInline(inner)}
+            {renderInline(inner, renderText)}
           </em>,
         );
         pos = end + 1;

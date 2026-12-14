@@ -1,6 +1,6 @@
 import React from 'react';
-import { Sun } from 'lucide-react';
-import { useTheme } from '../context/ThemeContext';
+import { Sun, Trees } from 'lucide-react';
+import { NEXT_THEME, THEME_NAMES, useTheme } from '../context/ThemeContext';
 
 export const SpiderMaskMiniIcon: React.FC<{ className?: string }> = ({
   className = 'h-4 w-4',
@@ -39,10 +39,8 @@ export const ThemeToggleButton: React.FC = () => {
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={
-        isSpider ? 'Switch to Polished theme' : 'Switch to Spider-Verse Dark theme'
-      }
-      title={isSpider ? 'Spider-Verse Dark (tap for Polished)' : 'Polished (tap for Spider-Verse Dark)'}
+      aria-label={`Switch to ${THEME_NAMES[NEXT_THEME[theme]]} theme`}
+      title={THEME_NAMES[theme]}
       className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-2xs transition active:scale-90 ${
         isSpider
           ? 'border-[#3A0D11] bg-[#161618] text-[#C81D25]'
@@ -51,6 +49,8 @@ export const ThemeToggleButton: React.FC = () => {
     >
       {isSpider ? (
         <SpiderMaskMiniIcon className="h-4 w-4" />
+      ) : theme === 'warm-forest' ? (
+        <Trees className="h-4 w-4" />
       ) : (
         <Sun className="h-4 w-4" />
       )}

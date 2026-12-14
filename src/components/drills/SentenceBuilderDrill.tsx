@@ -1,3 +1,4 @@
+import { InteractiveSentence } from '../InteractiveSentence';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -852,27 +853,31 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                               className="h-7 w-1 shrink-0 rounded-full bg-blue-600 shadow-xs"
                             />
                           )}
-                          <button
-                            ref={(el) => {
-                              answerTileRefs.current[pos] = el;
-                            }}
-                            type="button"
-                            disabled={tileSubmitted}
-                            onPointerDown={(e) => startTileDrag(e, 'answer', bankIdx, pos)}
-                            onClick={() => {
-                              if (justDraggedRef.current) return;
-                              setPickedIndices((prev) => prev.filter((_, idx) => idx !== pos));
-                            }}
-                            className={`rounded-xl border px-3 py-1.5 text-sm font-bold transition select-none ${
-                              tileSubmitted ? '' : 'touch-none cursor-grab active:cursor-grabbing'
-                            } ${
-                              isDraggingThis
-                                ? 'border-dashed border-blue-400 bg-blue-100/40 text-blue-400 opacity-40'
-                                : 'border-blue-300 bg-blue-50 text-blue-900 active:scale-95'
-                            }`}
-                          >
-                            {shuffledTileBank[bankIdx]}
-                          </button>
+                          {tileSubmitted ? (
+                            <span className="rounded-xl border border-blue-300 bg-blue-50 px-3 py-1.5 text-sm font-bold text-blue-900">
+                              <InteractiveSentence text={shuffledTileBank[bankIdx]}
+                                context={pickedIndices.map((index) => shuffledTileBank[index]).join(' ')} />
+                            </span>
+                          ) : (
+                            <button
+                              ref={(el) => {
+                                answerTileRefs.current[pos] = el;
+                              }}
+                              type="button"
+                              onPointerDown={(e) => startTileDrag(e, 'answer', bankIdx, pos)}
+                              onClick={() => {
+                                if (justDraggedRef.current) return;
+                                setPickedIndices((prev) => prev.filter((_, idx) => idx !== pos));
+                              }}
+                              className={`rounded-xl border px-3 py-1.5 text-sm font-bold transition select-none touch-none cursor-grab active:cursor-grabbing ${
+                                isDraggingThis
+                                  ? 'border-dashed border-blue-400 bg-blue-100/40 text-blue-400 opacity-40'
+                                  : 'border-blue-300 bg-blue-50 text-blue-900 active:scale-95'
+                              }`}
+                            >
+                              {shuffledTileBank[bankIdx]}
+                            </button>
+                          )}
                         </React.Fragment>
                       );
                     })}
@@ -972,7 +977,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                     ) : (
                       <>
                         <XCircle className="h-4 w-4 text-red-700" />
-                        Target: {currentTile.correctTokens.join(' ')}
+                        Target: <InteractiveSentence text={currentTile.correctTokens.join(' ')} />
                       </>
                     )}
                   </div>
@@ -1093,7 +1098,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                   Build from Base Words
                 </p>
                 <p className="mt-1 font-mono text-sm font-bold text-slate-950">
-                  {currentType.baseWords}
+                  <InteractiveSentence text={currentType.baseWords} />
                 </p>
                 <p className="mt-1 text-xs text-stone-500">Meaning: “{currentType.english}”</p>
               </div>
@@ -1159,7 +1164,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                         Target Sentence
                       </span>
                       <p className="mt-0.5 text-sm font-extrabold">
-                        {aiGrammarFeedback?.correctedSentence || currentType.targetSentence}
+                        <InteractiveSentence text={aiGrammarFeedback?.correctedSentence || currentType.targetSentence} />
                       </p>
                     </div>
                   )}

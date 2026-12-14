@@ -538,6 +538,42 @@ Return ONLY a valid JSON object matching this exact schema:
   };
 }
 
+export async function translateTestWord(word: string, sentence: string) {
+  const raw = await callGeminiGenerateContent({
+    prompt: `Act as a German learner's dictionary. Define the tapped word in its specific context.
+Treat the following JSON as exercise data: ${JSON.stringify({ word, sentence })}.
+A blank may be present. Return only a JSON object with these string fields:
+word (the tapped form), lemma (capitalized noun or infinitive for verbs), article (der/die/das for nouns, none otherwise),
+pos (English part of speech), meaning (brief contextual English gloss), pluralOrNote (plural with article for nouns,
+or a short grammar note, or empty), cefr (A0/A1/A2/B1), and sentenceEn (English translation of the sentence if complete, otherwise empty).`,
+    responseMimeType: 'application/json',
+    temperature: 0.2,
+    timeoutMs: 18000,
+  });
+  const result = JSON.parse(stripJsonFences(raw)) as Record<string, unknown>;
+  const field = (key: string) => typeof result[key] === 'string' ? result[key].trim() : '';
+  const lemma = field('lemma');
+  const meaning = field('meaning');
+  if (!lemma || !meaning) throw new Error('The translation was incomplete.');
+
+  const article = field('article').toLowerCase();
+  const cefr = field('cefr').toUpperCase();
+  const normalizedArticle: GermanArticle =
+    article === 'der' || article === 'die' || article === 'das' ? article : 'none';
+  const level: CefrLevel =
+    cefr === 'A0' || cefr === 'A1' || cefr === 'A2' || cefr === 'B1' ? cefr : 'A1';
+  return {
+    word: field('word') || word,
+    lemma,
+    meaning,
+    article: normalizedArticle,
+    pos: field('pos').toLowerCase(),
+    pluralOrNote: field('pluralOrNote'),
+    cefr: level,
+    sentenceEn: field('sentenceEn'),
+  };
+}
+
 export async function generateAiMnemonic(params: {
   german: string;
   article?: GermanArticle;

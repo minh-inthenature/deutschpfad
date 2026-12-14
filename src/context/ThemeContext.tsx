@@ -1,15 +1,33 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
+import React, { createContext, useCallback, useContext, useLayoutEffect, useState } from 'react';
+import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
-export type ThemeMode = 'polished' | 'spiderverse';
+export type ThemeMode = 'polished' | 'spiderverse' | 'warm-forest';
+
+export const THEME_NAMES: Record<ThemeMode, string> = {
+  polished: 'Polished',
+  spiderverse: 'Spider-Verse Dark',
+  'warm-forest': 'Warm Forest',
+};
+
+export const NEXT_THEME: Record<ThemeMode, ThemeMode> = {
+  polished: 'spiderverse',
+  spiderverse: 'warm-forest',
+  'warm-forest': 'polished',
+};
+
+const THEME_BAR_COLOR: Record<ThemeMode, string> = {
+  polished: '#FAF8F5',
+  spiderverse: '#050505',
+  'warm-forest': '#111916',
+};
 
 const THEME_STORAGE_KEY = 'deutschpfad_theme_mode';
 
 export function getSavedThemeMode(): ThemeMode {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    return raw === 'spiderverse' ? 'spiderverse' : 'polished';
+    return raw === 'spiderverse' || raw === 'warm-forest' ? raw : 'polished';
   } catch {
     return 'polished';
   }
@@ -17,20 +35,23 @@ export function getSavedThemeMode(): ThemeMode {
 
 async function syncAndroidStatusBar(mode: ThemeMode): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
+  const dark = mode !== 'polished';
+  const android = Capacitor.getPlatform() === 'android';
   try {
-    if (mode === 'spiderverse') {
-      await StatusBar.setStyle({ style: Style.Dark });
-      if (Capacitor.getPlatform() === 'android') {
-        await StatusBar.setBackgroundColor({ color: '#050505' });
-      }
+    if (android) {
+      await SystemBars.setStyle({
+        bar: SystemBarType.StatusBar,
+        style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
+      });
     } else {
-      await StatusBar.setStyle({ style: Style.Light });
-      if (Capacitor.getPlatform() === 'android') {
-        await StatusBar.setBackgroundColor({ color: '#FAF8F5' });
-      }
+      await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
     }
   } catch {
-    // Gracefully ignore if StatusBar plugin is unavailable
+    // The web theme remains usable without a system bar plugin.
+  }
+  if (android) {
+    // Older Android releases use the native color. Edge-to-edge releases show the app's safe-area surface.
+    await StatusBar.setBackgroundColor({ color: THEME_BAR_COLOR[mode] }).catch(() => {});
   }
 }
 
@@ -51,8 +72,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [theme, setThemeState] = useState<ThemeMode>(() => getSavedThemeMode());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.style.removeProperty('--initial-theme-background');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_BAR_COLOR[theme]);
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -66,7 +89,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'polished' ? 'spiderverse' : 'polished'));
+    setThemeState((prev) => NEXT_THEME[prev]);
   }, []);
 
   return (

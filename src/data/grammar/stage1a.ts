@@ -198,7 +198,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-01-m7',
         type: 'mcq',
-        prompt: 'What does `sie` mean in the sentence "Woher kommt sie?" (`kommt` = singular verb)?',
+        prompt: 'What does `sie` mean in the sentence „Woher kommt sie?“ (`kommt` = singular verb)?',
         options: ['she', 'they', 'you (formal)', 'we'],
         answer: 'she',
         explanation: 'Singular verb ending `-t` (`kommt`) + lowercase `sie` always means "she" (or a feminine noun).',
@@ -208,7 +208,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-01-m8',
         type: 'mcq',
-        prompt: 'What does `sie` mean in "Woher kommen sie?" (lowercase, plural verb `-en`)?',
+        prompt: 'What does `sie` mean in „Woher kommen sie?“ (lowercase, plural verb `-en`)?',
         options: ['they', 'she', 'you (formal)', 'you all'],
         answer: 'they',
         explanation: 'Lowercase `sie` + plural verb ending `-en` means "they".',
@@ -924,7 +924,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-04-m7',
         type: 'mcq',
-        prompt: 'Is this sentence correct: "Meinen Schlüssel suche ich überall."?',
+        prompt: 'Is this sentence correct: „Meinen Schlüssel suche ich überall.“?',
         options: [
           'Yes — placing the object `Meinen Schlüssel` in Slot 1 emphasizes it with `suche` in Slot 2',
           'No — objects can never occupy Slot 1',
@@ -1116,7 +1116,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-05-m3',
         type: 'mcq',
-        prompt: 'Reply positively to "Wohnst du nicht in Köln?" (meaning: Yes, I DO live there!):',
+        prompt: 'Reply positively to „Wohnst du nicht in Köln?“ (meaning: Yes, I DO live there!):',
         options: ['Doch, ich wohne in Köln!', 'Ja, ich wohne nicht in Köln.', 'Nein, ich wohne in Köln.', 'Schon, ich wohne in Köln.'],
         answer: 'Doch, ich wohne in Köln!',
         explanation: '`Doch` says "yes" against a negative question.',
@@ -1556,7 +1556,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-07-qp3',
         type: 'mcq',
-        prompt: 'Who performs the action in "Den Brief liest die Frau."?',
+        prompt: 'Who performs the action in „Den Brief liest die Frau.“?',
         options: ['die Frau (Nominativ)', 'Den Brief (Nominativ)', 'Both nouns', 'Neither noun'],
         answer: 'die Frau (Nominativ)',
         explanation: '`Den Brief` is marked Accusative (`Den`), proving `die Frau` is the Nominative subject!',
@@ -1604,7 +1604,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-07-m4',
         type: 'mcq',
-        prompt: 'Identify the Nominative subject in "Jeden Morgen trinkt der Chef schwarzen Kaffee."',
+        prompt: 'Identify the Nominative subject in „Jeden Morgen trinkt der Chef schwarzen Kaffee.“',
         options: ['der Chef', 'schwarzen Kaffee', 'Jeden Morgen', 'trinkt'],
         answer: 'der Chef',
         explanation: '`Wer trinkt?` → `der Chef` (Nom.); `Jeden Morgen` and `schwarzen Kaffee` are Akk.',
@@ -1654,7 +1654,7 @@ export const STAGE_1A_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-07-m8',
         type: 'mcq',
-        prompt: 'Who is kicking the ball in "Den Ball schießt der Spieler"?',
+        prompt: 'Who is kicking the ball in „Den Ball schießt der Spieler“?',
         options: ['der Spieler', 'Den Ball', 'Both', 'Unclear'],
         answer: 'der Spieler',
         explanation: '`der Spieler` carries the Nominative masculine article `der` regardless of position.',

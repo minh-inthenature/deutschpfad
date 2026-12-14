@@ -76,6 +76,7 @@ export const AiWordPackModal: React.FC<AiWordPackModalProps> = ({
 
   return (
     <BottomSheet
+      label="AI word packs"
       open={open}
       onClose={onClose}
       dismissDisabled={isGenerating}

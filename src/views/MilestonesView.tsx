@@ -282,7 +282,7 @@ export const MilestonesView: React.FC<MilestonesViewProps> = ({
                                 </span>
                               )}
                               {!nodeUnlocked && (
-                                <span className="text-[10px] font-semibold text-stone-400">
+                                <span className="text-[10px] font-semibold sv-text-muted">
                                   Locked
                                 </span>
                               )}

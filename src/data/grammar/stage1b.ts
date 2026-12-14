@@ -179,7 +179,7 @@ export const STAGE_1B_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-10-m5',
         type: 'mcq',
-        prompt: 'Negate "Ich suche das Handy." cleanly:',
+        prompt: 'Negate „Ich suche das Handy.“ cleanly:',
         options: [
           'Ich suche das Handy nicht.',
           'Ich suche nicht kein Handy.',
@@ -1109,7 +1109,7 @@ export const STAGE_1B_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-14-qp1',
         type: 'cloze',
-        prompt: 'Movement (`Wohin?`): "Paul geht schnell ins Zimmer (`in + das`)." Now try: "Ich gehe ___ Büro." (`in + das`)',
+        prompt: 'Movement (`Wohin?`): „Paul geht schnell ins Zimmer (`in + das`).“ Now try: "Ich gehe ___ Büro." (`in + das`)',
         sentenceBefore: 'Ich gehe jetzt',
         sentenceAfter: 'Büro.',
         answer: 'ins',

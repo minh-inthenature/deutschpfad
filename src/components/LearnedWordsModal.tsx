@@ -100,6 +100,7 @@ export const LearnedWordsModal: React.FC<LearnedWordsModalProps> = ({
   return (
     <>
       <BottomSheet
+        label="Learned words"
         open={open}
         onClose={onClose}
         backdropClassName="bg-slate-950/55 backdrop-blur-[2px] sm:items-center sm:p-4"

@@ -7,6 +7,20 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0f172a" />
+    <script>
+      try {
+        const theme = localStorage.getItem('deutschpfad_theme_mode');
+        if (theme === 'warm-forest' || theme === 'spiderverse') {
+          const color = theme === 'warm-forest' ? '#111916' : '#050505';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.setProperty('--initial-theme-background', color);
+          document.querySelector('meta[name="theme-color"]').content = color;
+        }
+      } catch {}
+    </script>
+    <style>
+      html { background-color: var(--initial-theme-background, #f1efe9); }
+    </style>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/png" href="/favicon.png" />

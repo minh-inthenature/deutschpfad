@@ -322,7 +322,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 shadow-2xs transition hover:bg-stone-50 active:scale-95"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 shadow-2xs transition hover:bg-stone-50 active:scale-95"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -534,7 +534,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   type="button"
                   onClick={() => void speakGerman(stats.todaysWord!.exampleDe)}
                   aria-label="Pronounce example"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 active:scale-90"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 active:scale-90"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
                 </button>
@@ -677,8 +677,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-stone-200">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-                    style={{ width: `${band.pct}%` }}
+                    className={`h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none ${barColor}`}
+                    style={{ transform: `scaleX(${band.pct / 100})` }}
                   />
                 </div>
                 <p className="mt-1.5 text-[9px] font-semibold text-stone-500">

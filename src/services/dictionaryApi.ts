@@ -320,80 +320,77 @@ async function fetchWiktionaryDe(
   term: string,
   signal?: AbortSignal,
 ): Promise<Omit<DictionaryEntry, 'id'>[]> {
-  try {
-    const res = await fetch(
-      `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(term)}`,
-      { signal },
-    );
-    if (!res.ok) return [];
-    const json = (await res.json()) as WiktionaryResponse;
-    const deSections = json.de;
-    if (!deSections || deSections.length === 0) return [];
+  const res = await fetch(
+    `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(term)}`,
+    { signal },
+  );
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error('Wiktionary request failed.');
+  const json = (await res.json()) as WiktionaryResponse;
+  const deSections = json.de;
+  if (!deSections || deSections.length === 0) return [];
 
-    const results: Omit<DictionaryEntry, 'id'>[] = [];
+  const results: Omit<DictionaryEntry, 'id'>[] = [];
 
-    for (const sec of deSections.slice(0, 2)) {
-      const pos = mapWiktionaryPos(sec.partOfSpeech);
-      const defs = (sec.definitions ?? [])
-        .map((d) => stripHtml(d.definition ?? ''))
-        .filter((d) => d.length > 0)
-        .slice(0, 3);
+  for (const sec of deSections.slice(0, 2)) {
+    const pos = mapWiktionaryPos(sec.partOfSpeech);
+    const defs = (sec.definitions ?? [])
+      .map((d) => stripHtml(d.definition ?? ''))
+      .filter((d) => d.length > 0)
+      .slice(0, 3);
 
-      if (defs.length === 0) continue;
+    if (defs.length === 0) continue;
 
-      const examples: { de: string; en: string }[] = [];
-      for (const d of sec.definitions ?? []) {
-        for (const ex of d.parsedExamples ?? []) {
-          const de = stripHtml(ex.example ?? '');
-          const en = stripHtml(ex.translation ?? '');
-          if (de && en) {
-            examples.push({ de, en });
-            if (examples.length >= 2) break;
-          }
+    const examples: { de: string; en: string }[] = [];
+    for (const d of sec.definitions ?? []) {
+      for (const ex of d.parsedExamples ?? []) {
+        const de = stripHtml(ex.example ?? '');
+        const en = stripHtml(ex.translation ?? '');
+        if (de && en) {
+          examples.push({ de, en });
+          if (examples.length >= 2) break;
         }
-        if (examples.length >= 2) break;
       }
-
-      const meta = await fetchWiktionaryGrammarMeta(term, pos, signal);
-      const aliases = new Set<string>([term.toLowerCase(), foldGermanSearch(term)]);
-      if (meta.plural !== '—') {
-        const barePl = meta.plural.replace(/^die\s+/i, '');
-        aliases.add(barePl.toLowerCase());
-        aliases.add(foldGermanSearch(barePl));
-      }
-      if (meta.conjugation) {
-        [meta.conjugation.erSieEs, meta.conjugation.praeteritum, meta.conjugation.perfekt].forEach(
-          (f) => {
-            aliases.add(f.toLowerCase());
-            aliases.add(foldGermanSearch(f));
-          },
-        );
-      }
-
-      results.push({
-        german: term,
-        syllables: syllabifyGerman(term),
-        article: meta.article,
-        plural: meta.plural,
-        genitiveSingular: meta.genitiveSingular,
-        partOfSpeech: pos,
-        level: 'B1',
-        english: defs.join('; '),
-        conjugation: meta.conjugation,
-        grammarNotes: meta.grammarNotes,
-        collocations: [],
-        examples,
-        relatedWords: [],
-        searchAliases: Array.from(aliases),
-        isFavorite: false,
-        source: 'wiktionary',
-      });
+      if (examples.length >= 2) break;
     }
 
-    return results;
-  } catch {
-    return [];
+    const meta = await fetchWiktionaryGrammarMeta(term, pos, signal);
+    const aliases = new Set<string>([term.toLowerCase(), foldGermanSearch(term)]);
+    if (meta.plural !== '—') {
+      const barePl = meta.plural.replace(/^die\s+/i, '');
+      aliases.add(barePl.toLowerCase());
+      aliases.add(foldGermanSearch(barePl));
+    }
+    if (meta.conjugation) {
+      [meta.conjugation.erSieEs, meta.conjugation.praeteritum, meta.conjugation.perfekt].forEach(
+        (f) => {
+          aliases.add(f.toLowerCase());
+          aliases.add(foldGermanSearch(f));
+        },
+      );
+    }
+
+    results.push({
+      german: term,
+      syllables: syllabifyGerman(term),
+      article: meta.article,
+      plural: meta.plural,
+      genitiveSingular: meta.genitiveSingular,
+      partOfSpeech: pos,
+      level: 'B1',
+      english: defs.join('; '),
+      conjugation: meta.conjugation,
+      grammarNotes: meta.grammarNotes,
+      collocations: [],
+      examples,
+      relatedWords: [],
+      searchAliases: Array.from(aliases),
+      isFavorite: false,
+      source: 'wiktionary',
+    });
   }
+
+  return results;
 }
 
 async function fetchMyMemory(
@@ -401,21 +398,17 @@ async function fetchMyMemory(
   langpair: 'de|en' | 'en|de',
   signal?: AbortSignal,
 ): Promise<string | null> {
-  try {
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
-      term,
-    )}&langpair=${langpair}`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) return null;
-    const json = (await res.json()) as MyMemoryResponse;
-    const translated = json.responseData?.translatedText?.trim();
-    if (!translated || translated.toLowerCase() === term.toLowerCase()) return null;
-    // Ignore MyMemory quota/error strings
-    if (/MYMEMORY WARNING|PLEASE SELECT TWO DISTINCT/i.test(translated)) return null;
-    return translated;
-  } catch {
-    return null;
-  }
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+    term,
+  )}&langpair=${langpair}`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error('MyMemory request failed.');
+  const json = (await res.json()) as MyMemoryResponse;
+  const translated = json.responseData?.translatedText?.trim();
+  if (!translated || translated.toLowerCase() === term.toLowerCase()) return null;
+  // Ignore MyMemory quota/error strings
+  if (/MYMEMORY WARNING|PLEASE SELECT TWO DISTINCT/i.test(translated)) return null;
+  return translated;
 }
 
 /**
@@ -436,13 +429,23 @@ export async function fetchAndCacheLiveLookup(
   const capTerm = capitalizeGerman(queryTerm);
   const lowerTerm = queryTerm.toLowerCase();
 
+  let providerFailed = false;
+  const tryProvider = async <T,>(lookup: Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await lookup;
+    } catch {
+      providerFailed = true;
+      return fallback;
+    }
+  };
+
   // 1. Try Wiktionary German definitions (try capitalized first for nouns, then lowercase for verbs/adj)
   const wiktCandidates = capTerm === lowerTerm ? [lowerTerm] : [capTerm, lowerTerm];
   let parsed: Omit<DictionaryEntry, 'id'>[] = [];
 
   for (const candidate of wiktCandidates) {
     if (signal?.aborted) return [];
-    const found = await fetchWiktionaryDe(candidate, signal);
+    const found = await tryProvider(fetchWiktionaryDe(candidate, signal), []);
     if (found.length > 0) {
       parsed.push(...found);
       break;
@@ -452,8 +455,8 @@ export async function fetchAndCacheLiveLookup(
   // 2. If Wiktionary had no German entry, try MyMemory en|de and de|en
   if (parsed.length === 0 && !signal?.aborted) {
     const [enToDe, deToEn] = await Promise.all([
-      fetchMyMemory(queryTerm, 'en|de', signal),
-      fetchMyMemory(queryTerm, 'de|en', signal),
+      tryProvider(fetchMyMemory(queryTerm, 'en|de', signal), null),
+      tryProvider(fetchMyMemory(queryTerm, 'de|en', signal), null),
     ]);
 
     if (enToDe && !signal?.aborted) {
@@ -464,7 +467,7 @@ export async function fetchAndCacheLiveLookup(
         : 'none';
       const cleanDe = artMatch ? artMatch[2].trim() : enToDe.replace(/[.,!?]+$/, '').trim();
 
-      const enriched = await fetchWiktionaryDe(cleanDe, signal);
+      const enriched = await tryProvider(fetchWiktionaryDe(cleanDe, signal), []);
       if (enriched.length > 0) {
         parsed.push(...enriched);
       } else {
@@ -514,7 +517,8 @@ export async function fetchAndCacheLiveLookup(
     }
   }
 
-  if (parsed.length === 0 || signal?.aborted) return [];
+  if (signal?.aborted) return [];
+  if (parsed.length === 0 && providerFailed) throw new Error('Online dictionary lookup failed.');
 
   // 3. Auto-cache every fetched entry into Dexie's `dictionaryCache`
   const cachedResults: DictionaryEntry[] = [];

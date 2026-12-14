@@ -1,3 +1,4 @@
+import { useBackNavigationScope } from '../context/BackNavigationContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Volume2, X } from 'lucide-react';
 import type { VocabItem } from '../db/database';
@@ -28,6 +29,7 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
+  const studyTabActive = useBackNavigationScope();
   const validWords = useMemo(
     () => words.filter((w): w is VocabItem & { id: number } => typeof w.id === 'number'),
     [words],
@@ -47,7 +49,7 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
   }, [validWords, round, totalSeconds]);
 
   useEffect(() => {
-    if (completedRef.current || validWords.length === 0) return;
+    if (!studyTabActive || completedRef.current || validWords.length === 0) return;
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -58,7 +60,7 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [validWords.length, round]);
+  }, [validWords.length, round, studyTabActive]);
 
   // Handle timeout
   useEffect(() => {

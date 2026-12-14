@@ -2140,7 +2140,7 @@ export const STAGE_2_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-26-qp3',
         type: 'mcq',
-        prompt: 'Which meaning fits: "Es klopft an der Tür. Das wird wohl der Postbote sein."?',
+        prompt: 'Which meaning fits: „Es klopft an der Tür. Das wird wohl der Postbote sein.“?',
         options: [
           'A present guess/assumption ("That is probably the mailman")',
           'A passive sentence',
@@ -2218,7 +2218,7 @@ export const STAGE_2_CHAPTERS: GrammarChapter[] = [
       {
         id: 'ch-26-m6',
         type: 'mcq',
-        prompt: 'What happens in a `weil` subordinate clause with `Futur I` ("...weil er morgen fliegen wird")?',
+        prompt: 'What happens in a `weil` subordinate clause with `Futur I` („...weil er morgen fliegen wird“)?',
         options: [
           'Conjugated wird moves to the very end AFTER the infinitive',
           'wird stays right after weil',
