@@ -30,6 +30,7 @@ import {
 } from '../utils/german';
 import { AiWordPackModal } from '../components/AiWordPackModal';
 import { BatchSpeedMatch } from '../components/BatchSpeedMatch';
+import { AiEnrichIconButton } from '../components/CardIconButtons';
 import { deleteCustomWord } from '../services/customWords';
 import { hasGeminiKey } from '../services/geminiTutor';
 import { useBackHandler, useBackNavigationScope } from '../context/BackNavigationContext';
@@ -370,14 +371,12 @@ export const LearnView: React.FC<LearnViewProps> = ({
 
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           {aiAvailable && (
-            <button
-              type="button"
+            <AiEnrichIconButton
+              state="idle"
               onClick={() => setAiPackModalOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-extrabold text-blue-800 shadow-2xs transition active:scale-95"
-            >
-              <Sparkles className="h-3 w-3" />
-              ✨ + AI Words
-            </button>
+              ariaLabel="Add AI Words"
+              title="Add AI Words"
+            />
           )}
           <div className="flex items-center gap-1 text-[10px] font-extrabold">
             <span className="grammar-gender grammar-der rounded bg-blue-700 px-1.5 py-0.5 text-white">der</span>

@@ -24,6 +24,7 @@ export type EnrichButtonState = 'idle' | 'loading' | 'success';
 interface AiEnrichIconButtonProps {
   state: EnrichButtonState;
   onClick: (e: React.MouseEvent) => void;
+  ariaLabel?: string;
   title?: string;
   size?: 'md' | 'sm';
 }
@@ -31,6 +32,7 @@ interface AiEnrichIconButtonProps {
 export const AiEnrichIconButton: React.FC<AiEnrichIconButtonProps> = ({
   state,
   onClick,
+  ariaLabel = 'Enrich with AI',
   title = 'Enrich with AI',
   size = 'md',
 }) => {
@@ -40,7 +42,7 @@ export const AiEnrichIconButton: React.FC<AiEnrichIconButtonProps> = ({
       type="button"
       onClick={onClick}
       disabled={state === 'loading'}
-      aria-label="Enrich with AI"
+      aria-label={ariaLabel}
       title={title}
       className={`flex ${dim} items-center justify-center rounded-full border transition active:scale-90 disabled:opacity-75 ${
         state === 'success'

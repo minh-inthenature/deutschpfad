@@ -40,7 +40,7 @@
 You can download the ready-to-install Android APK directly from the GitHub Releases:
 
 1. Go to the [Releases](https://github.com/minh-inthenature/deutschpfad/releases/latest) page.
-2. Download **`Deus-v1.11.0.apk`** (or `app-debug.apk`).
+2. Download **`Deus-v1.11.1.apk`** (or `app-debug.apk`).
 3. Open the file on your Android device and confirm installation (allow installation from unknown sources if prompted).
 
 ---

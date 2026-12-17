@@ -570,6 +570,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   const currentEntry: UnifiedReviewEntry | undefined = activeDeck[index];
   const currentCard: VocabItem | undefined =
     currentEntry?.kind === 'vocab' ? currentEntry.vocab : undefined;
+  const exampleSentence = currentCard?.exampleDe?.trim() ?? '';
   const currentVocabVariant: VocabDrillMode | null =
     currentEntry?.kind === 'vocab' ? currentEntry.vocabVariant : null;
   const activeAiPack = useMemo(
@@ -1470,12 +1471,26 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       )}
       {currentCard && currentVocabVariant === 'flip' && (
         <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setFlipAudioOnly((v) => !v)}
+              aria-pressed={flipAudioOnly}
+              className={`rounded-full border px-2.5 py-1.5 text-[11px] font-extrabold transition active:scale-90 ${
+                flipAudioOnly
+                  ? 'border-blue-700 bg-blue-700 text-white'
+                  : 'border-stone-200 bg-stone-50 text-slate-700'
+              }`}
+            >
+              Audio-Only Recall
+            </button>
+          </div>
           <div
             role="button"
             tabIndex={0}
             onClick={flipCard}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
                 flipCard();
               }
@@ -1497,24 +1512,21 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setFlipAudioOnly((v) => !v);
-                  }}
-                  aria-pressed={flipAudioOnly}
-                  aria-label="Toggle Audio-Only recall"
-                  title="Audio-Only mode"
-                  className={`flex h-9 items-center gap-1 rounded-full border px-2.5 text-[11px] font-extrabold transition active:scale-90 ${
-                    flipAudioOnly
-                      ? 'border-blue-700 bg-blue-700 text-white'
-                      : 'border-stone-200 bg-stone-50 text-slate-700'
-                  }`}
-                >
-                  <Headphones className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Audio</span>
-                </button>
+                {exampleSentence && (
+                  <button
+                    type="button"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      await stopAudio();
+                      await speakGerman(exampleSentence);
+                    }}
+                    aria-label="Listen to example sentence"
+                    title="Listen to example sentence"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-900 transition active:scale-90"
+                  >
+                    <Headphones className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <AiEnrichIconButton
                   state={currentCard.id ? (enrichStates[currentCard.id] ?? 'idle') : 'idle'}
                   onClick={(e) => {
@@ -1628,7 +1640,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 )}
 
                 <div className="mt-5 rounded-2xl border border-stone-200/80 bg-stone-50 p-3.5 text-left">
-                  <p className="text-sm font-semibold text-slate-900"><InteractiveSentence text={currentCard.exampleDe} /></p>
+                  <p className="text-sm font-semibold text-slate-900"><InteractiveSentence text={exampleSentence} /></p>
                   <p className="mt-1 text-xs text-stone-500">{currentCard.exampleEn}</p>
                 </div>
               </div>
