@@ -1,3 +1,5 @@
+import { TactileButton } from './ui/TactileButton';
+import { SessionProgress } from './ui/SessionProgress';
 import { useBackNavigationScope } from '../context/BackNavigationContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Volume2, X } from 'lucide-react';
@@ -8,6 +10,8 @@ interface BatchSpeedMatchProps {
   words: VocabItem[];
   round: 1 | 2;
   onComplete: (missedIds: number[]) => void;
+  onAnswer: (correct: boolean) => void;
+  combo: number;
   onExit: () => void;
 }
 
@@ -15,6 +19,8 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
   words,
   round,
   onComplete,
+  onAnswer,
+  combo,
   onExit,
 }) => {
   const totalSeconds = words.length <= 5 ? 35 : 42;
@@ -87,6 +93,7 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
   }, [matchedIds.length, validWords.length]);
 
   const evaluatePair = (leftId: number, rightId: number) => {
+    onAnswer(leftId === rightId);
     if (leftId === rightId) {
       const matchedWord = validWords.find((w) => w.id === leftId);
       if (matchedWord) {
@@ -162,13 +169,15 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
         </div>
         <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
           <div
-            className={`h-full rounded-full transition-[width] duration-500 ${
+            className={`h-full origin-left rounded-full transition-transform duration-500 motion-reduce:transition-none ${
               secondsLeft <= 10 ? 'bg-red-600' : 'bg-blue-700'
             }`}
-            style={{ width: `${timerPct}%` }}
+            style={{ transform: `scaleX(${timerPct / 100})` }}
           />
         </div>
       </div>
+
+      <SessionProgress percent={100 * matchedIds.length / Math.max(1, validWords.length)} combo={combo} />
 
       {/* 2-Column Matching Grid */}
       <div className="grid grid-cols-2 gap-2.5">
@@ -180,16 +189,17 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
             const isWrong = wrongPair?.leftId === item.id;
             const artStyle = getArticleStyle(item.article);
             return (
-              <button
+              <TactileButton
                 key={`left-${item.id}`}
                 type="button"
                 disabled={isMatched}
+                answerOutcome={isMatched ? 'correct' : isWrong ? 'wrong' : undefined}
                 onClick={() => handleTapLeft(item.id)}
-                className={`flex min-h-[56px] w-full items-center justify-between gap-1.5 rounded-2xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${
+                className={`flex min-h-[56px] w-full items-center justify-between gap-1.5 rounded-2xl border px-3 py-2.5 text-left transition ${
                   isMatched
                     ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800 opacity-60'
                     : isWrong
-                      ? 'animate-shake border-red-400 bg-red-50 text-red-900'
+                      ? 'border-red-400 bg-red-50 text-red-900'
                       : isSelected
                         ? 'border-blue-700 bg-blue-50 text-slate-950 ring-2 ring-blue-600/20'
                         : 'border-stone-200 bg-white text-slate-900 shadow-2xs'
@@ -206,7 +216,7 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
                 ) : (
                   <Volume2 className="h-3 w-3 shrink-0 opacity-30" />
                 )}
-              </button>
+              </TactileButton>
             );
           })}
         </div>
@@ -218,16 +228,17 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
             const isSelected = selectedRightId === item.id;
             const isWrong = wrongPair?.rightId === item.id;
             return (
-              <button
+              <TactileButton
                 key={`right-${item.id}`}
                 type="button"
                 disabled={isMatched}
+                answerOutcome={isMatched ? 'correct' : isWrong ? 'wrong' : undefined}
                 onClick={() => handleTapRight(item.id)}
-                className={`flex min-h-[56px] w-full flex-col justify-center rounded-2xl border px-3 py-2 text-left transition active:scale-[0.98] ${
+                className={`flex min-h-[56px] w-full flex-col justify-center rounded-2xl border px-3 py-2 text-left transition ${
                   isMatched
                     ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800 opacity-60'
                     : isWrong
-                      ? 'animate-shake border-red-400 bg-red-50 text-red-900'
+                      ? 'border-red-400 bg-red-50 text-red-900'
                       : isSelected
                         ? 'border-blue-700 bg-blue-50 text-slate-950 ring-2 ring-blue-600/20'
                         : 'border-stone-200 bg-white text-slate-800 shadow-2xs'
@@ -241,7 +252,7 @@ export const BatchSpeedMatch: React.FC<BatchSpeedMatchProps> = ({
                     {item.meaningVi}
                   </span>
                 )}
-              </button>
+              </TactileButton>
             );
           })}
         </div>

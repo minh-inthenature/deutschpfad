@@ -1,9 +1,8 @@
-# 🇩🇪 DeutschPfad (German Path)
+# Deus
 
 > **Daily German · A0 to B1**  
 > A mobile-first, 100% offline-ready German language learning app built with React 19, TypeScript, Tailwind CSS, Dexie.js (IndexedDB), and Capacitor Android.
 
-![DeutschPfad Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)
 ![Android Ready](https://img.shields.io/badge/platform-Android%20%7C%20Web-blue.svg)
 ![Offline First](https://img.shields.io/badge/storage-100%25%20Offline%20Dexie.js-orange.svg)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey.svg)
@@ -40,8 +39,8 @@
 
 You can download the ready-to-install Android APK directly from the GitHub Releases:
 
-1. Go to the [Releases](https://github.com/minh-inthenature/deutschpfad/releases/tag/v1.0.0) page.
-2. Download **`DeutschPfad-v1.0.0.apk`** (or `app-debug.apk`).
+1. Go to the [Releases](https://github.com/minh-inthenature/deutschpfad/releases/latest) page.
+2. Download **`Deus-v1.11.0.apk`** (or `app-debug.apk`).
 3. Open the file on your Android device and confirm installation (allow installation from unknown sources if prompted).
 
 ---

@@ -1,3 +1,8 @@
+import { TactileButton } from '../components/ui/TactileButton';
+import { tapFeedback } from '../utils/feedback';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
+import { CelebrationScreen } from '../components/CelebrationScreen';
+import { SwipeCardStack } from '../components/SwipeCardStack';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -53,13 +58,15 @@ export const LearnView: React.FC<LearnViewProps> = ({
   const [topicFilter, setTopicFilter] = useState<string>('ALL');
   const [cardIndex, setCardIndex] = useState(0);
   const [shuffleSeed, setShuffleSeed] = useState(0);
-  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const pendingPracticeIds = useRef(new Set<number>());
+  const [swipeError, setSwipeError] = useState<string | null>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const batchFeedback = useAnswerFeedback();
   const [justAddedWord, setJustAddedWord] = useState<string | null>(null);
   const [aiAvailable, setAiAvailable] = useState<boolean>(() => hasGeminiKey());
   const [aiPackModalOpen, setAiPackModalOpen] = useState(false);
   const [aiPackToast, setAiPackToast] = useState<string | null>(null);
   const [pinnedFocusId, setPinnedFocusId] = useState<number | null>(focusWordId ?? null);
-  const touchStartXRef = useRef<number | null>(null);
 
   // Micro-Batch Mode state
   const [learnMode, setLearnMode] = useState<'deck' | 'batch'>('deck');
@@ -164,6 +171,8 @@ export const LearnView: React.FC<LearnViewProps> = ({
       : sessionDeck[safeIndex];
 
   const startNewBatch = (sizeOverride?: 5 | 6 | 7, lvlOverride?: 'ALL' | CefrLevel, topicOverride?: string) => {
+    batchFeedback.resetAnswerFeedback();
+    setShowCelebration(false);
     const targetSize = sizeOverride ?? batchSize;
     const lvl = lvlOverride ?? levelFilter;
     const topic = topicOverride ?? topicFilter;
@@ -189,6 +198,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
       batchAutoSpeak &&
       currentCard
     ) {
+      tapFeedback();
       void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german));
     }
   }, [studyTabActive, learnMode, batchStep, batchCardIdx, batchAutoSpeak, currentCard?.id]);
@@ -212,6 +222,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
     }
     setBatchSummary({ committed: ids.length, missedRound1: missedRound1Count });
     setBatchStep('done');
+    if (ids.length > 0) setShowCelebration(true);
   };
 
   const handleBatchMatchComplete = (missedIds: number[]) => {
@@ -290,40 +301,44 @@ export const LearnView: React.FC<LearnViewProps> = ({
     setCardIndex((prev) => (prev >= sessionDeck.length - 1 ? 0 : prev + 1));
   };
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    touchStartXRef.current = e.touches[0].clientX;
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (touchStartXRef.current === null) return;
-    const delta = e.touches[0].clientX - touchStartXRef.current;
-    setDragOffsetX(Math.max(-90, Math.min(90, delta)));
-  };
-
-  const handleTouchEnd = () => {
-    if (touchStartXRef.current === null) return;
-    if (dragOffsetX < -48) {
-      goNext();
-    } else if (dragOffsetX > 48) {
-      goPrev();
-    }
-    touchStartXRef.current = null;
-    setDragOffsetX(0);
-  };
-
   const handleStartPracticing = async (item: VocabItem) => {
-    if (!item.id) return;
+    const id = item.id;
+    if (id === undefined || pendingPracticeIds.current.has(id)) return false;
+    pendingPracticeIds.current.add(id);
     const label = formatWordWithArticle(item.article, item.german);
-    await db.vocab.update(item.id, {
-      status: 'learning',
-      intervalDays: 0,
-      nextReviewAt: Date.now(),
-    });
-    await recordStudyActivity({ wordsLearned: 1, minutesStudied: 1 });
+    try {
+      await db.vocab.update(id, {
+        status: 'learning',
+        intervalDays: 0,
+        nextReviewAt: Date.now(),
+      });
+      await recordStudyActivity({ wordsLearned: 1, minutesStudied: 1 });
+    } finally {
+      pendingPracticeIds.current.delete(id);
+    }
     setJustAddedWord(label);
     window.setTimeout(() => {
       setJustAddedWord((cur) => (cur === label ? null : cur));
     }, 2200);
+    return true;
+  };
+
+  const handleCardSwipe = async (direction: 'left' | 'right') => {
+    setSwipeError(null);
+    if (direction === 'right' && learnMode === 'deck' && currentCard?.status === 'new') {
+      try {
+        if (!(await handleStartPracticing(currentCard))) return;
+      } catch {
+        setSwipeError('Could not add this word to review. Try again.');
+        return;
+      }
+    }
+    goNext();
+  };
+
+  const pronounce = (text: string) => {
+    tapFeedback();
+    void speakGerman(text);
   };
 
   const posLabel = (item: VocabItem): string => {
@@ -365,9 +380,9 @@ export const LearnView: React.FC<LearnViewProps> = ({
             </button>
           )}
           <div className="flex items-center gap-1 text-[10px] font-extrabold">
-            <span className="rounded bg-blue-700 px-1.5 py-0.5 text-white">der</span>
-            <span className="rounded bg-red-700 px-1.5 py-0.5 text-white">die</span>
-            <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-white">das</span>
+            <span className="grammar-gender grammar-der rounded bg-blue-700 px-1.5 py-0.5 text-white">der</span>
+            <span className="grammar-gender grammar-die rounded bg-red-700 px-1.5 py-0.5 text-white">die</span>
+            <span className="grammar-gender grammar-das rounded bg-emerald-700 px-1.5 py-0.5 text-white">das</span>
           </div>
         </div>
       </header>
@@ -518,6 +533,8 @@ export const LearnView: React.FC<LearnViewProps> = ({
           words={batchStep === 'retry-match' ? retryWords : batchWords}
           round={batchStep === 'retry-match' ? 2 : 1}
           onComplete={handleBatchMatchComplete}
+          onAnswer={batchFeedback.giveAnswerFeedback}
+          combo={batchFeedback.comboCount}
           onExit={() => setLearnMode('deck')}
         />
       ) : learnMode === 'batch' && batchStep === 'done' ? (
@@ -591,15 +608,13 @@ export const LearnView: React.FC<LearnViewProps> = ({
           {/* Swipeable Flashcard */}
           {currentCard ? (
         <div className="space-y-4">
-          <div
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-            style={{
-              transform: `translateX(${dragOffsetX}px) rotate(${dragOffsetX * 0.03}deg)`,
-              transition: dragOffsetX === 0 ? 'transform 200ms ease-out' : 'none',
-            }}
-            className="select-none rounded-3xl border border-stone-200 bg-white p-6 shadow-sm"
+          <SwipeCardStack
+            key={[learnMode, batchStep, currentCard.id ?? currentCard.german].join(':')}
+            peekCount={Math.min(2, learnMode === 'deck'
+              ? Math.max(0, sessionDeck.length - 1)
+              : Math.max(0, (batchStep === 'retry-expose' ? retryWords : batchWords).length - batchCardIdx - 1))}
+            rightLabel={learnMode === 'deck' && currentCard.status === 'new' ? 'Add to Review' : 'Next'}
+            onSwipe={handleCardSwipe}
           >
             {/* Top Meta Row */}
             <div className="flex items-center justify-between gap-2">
@@ -650,7 +665,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german))
+                  pronounce(formatWordWithArticle(currentCard.article, currentCard.german))
                 }
                 aria-label="Listen to pronunciation"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-900 shadow-2xs transition active:scale-90"
@@ -722,7 +737,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void speakGerman(currentCard.exampleDe)}
+                  onClick={() => pronounce(currentCard.exampleDe)}
                   aria-label="Listen to example sentence"
                   className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 transition active:scale-90"
                 >
@@ -730,7 +745,8 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </SwipeCardStack>
+          {swipeError && <p role="alert" className="text-xs font-semibold text-red-700">{swipeError}</p>}
 
           {/* Primary Action + Swipe/Tap Navigation */}
           {learnMode === 'batch' ? (
@@ -739,10 +755,10 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 const activeList = batchStep === 'retry-expose' ? retryWords : batchWords;
                 const isLastInBatch = batchCardIdx >= activeList.length - 1;
                 return (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={goNext}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-800 py-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.98]"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-800 py-4 text-sm font-bold text-white shadow-sm transition"
                   >
                     {!isLastInBatch ? (
                       <>
@@ -760,26 +776,24 @@ export const LearnView: React.FC<LearnViewProps> = ({
                         Start Speed Match ({activeList.length})
                       </>
                     )}
-                  </button>
+                  </TactileButton>
                 );
               })()}
 
               <div className="grid grid-cols-2 gap-2.5">
-                <button
+                <TactileButton
                   type="button"
                   onClick={goPrev}
                   disabled={batchCardIdx <= 0}
-                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                   Previous
-                </button>
+                </TactileButton>
                 <button
                   type="button"
                   onClick={() =>
-                    void speakGerman(
-                      formatWordWithArticle(currentCard.article, currentCard.german),
-                    )
+                    pronounce(formatWordWithArticle(currentCard.article, currentCard.german))
                   }
                   className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98]"
                 >
@@ -790,10 +804,10 @@ export const LearnView: React.FC<LearnViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              <button
+              <TactileButton
                 type="button"
                 onClick={() => void handleStartPracticing(currentCard)}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.98]"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-sm transition"
               >
                 {currentCard.status === 'new' ? (
                   <>
@@ -806,27 +820,27 @@ export const LearnView: React.FC<LearnViewProps> = ({
                     In Review Deck · Practice Again
                   </>
                 )}
-              </button>
+              </TactileButton>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <button
+                <TactileButton
                   type="button"
                   onClick={goPrev}
                   disabled={sessionDeck.length <= 1}
-                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                   Previous
-                </button>
-                <button
+                </TactileButton>
+                <TactileButton
                   type="button"
                   onClick={goNext}
                   disabled={sessionDeck.length <= 1}
-                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition active:scale-[0.98] disabled:opacity-40"
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white py-3 text-xs font-bold text-slate-800 transition disabled:opacity-40"
                 >
                   Skip / Next
                   <ChevronRight className="h-4 w-4" />
-                </button>
+                </TactileButton>
               </div>
             </div>
           )}
@@ -860,6 +874,18 @@ export const LearnView: React.FC<LearnViewProps> = ({
         </div>
       )}
         </>
+      )}
+
+      {showCelebration && learnMode === 'batch' && batchStep === 'done' && (
+        <CelebrationScreen
+          title="Batch complete!"
+          correct={batchFeedback.correctCount}
+          answered={batchFeedback.answerCount}
+          itemLabel="Words Added"
+          itemCount={batchSummary.committed}
+          bestCombo={batchFeedback.bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
       )}
 
       <AiWordPackModal

@@ -1,5 +1,43 @@
 @import "tailwindcss";
 @import "./warm-forest.css";
+@import "./dark.css";
+@import "./streak.css";
+@import "./session-motion.css";
+
+.tactile-button {
+  position: relative;
+  isolation: isolate;
+  transition: transform 75ms ease-out;
+}
+
+.tactile-button::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 -3px rgb(0 0 0 / 24%);
+  content: '';
+  pointer-events: none;
+  transition: opacity 75ms ease-out;
+}
+
+.tactile-button:active:enabled {
+  transform: translateY(3px);
+}
+
+.tactile-button:active:enabled::after,
+.tactile-button:disabled::after {
+  opacity: .3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-button,
+  .tactile-button::after {
+    transition: none;
+  }
+  .tactile-button:active:enabled {
+    transform: none;
+  }
+}
 
 @layer base {
   :root {
@@ -99,18 +137,9 @@
 }
 
 @keyframes spiderverse-rgb-jitter {
-  0% {
-    text-shadow: -3px 2px 0px #00f0ff, 3px -2px 0px #ff0055;
-  }
-  33% {
-    text-shadow: 4px -2px 0px #00f0ff, -4px 2px 0px #ff0055;
-  }
-  66% {
-    text-shadow: -2px -2px 0px #ff0055, 2px 2px 0px #00f0ff;
-  }
-  100% {
-    text-shadow: -2px 1.5px 0px #00f0ff, 2px -1.5px 0px #ff0055;
-  }
+  0%, 100% { opacity: 1; transform: translateX(0); }
+  33% { opacity: .88; transform: translateX(2px); }
+  66% { opacity: .94; transform: translateX(-2px); }
 }
 
 .spiderverse-enter {
@@ -269,7 +298,7 @@ html[data-theme="spiderverse"] .sv-md-table-wrap code {
 @keyframes tab-view-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -278,7 +307,31 @@ html[data-theme="spiderverse"] .sv-md-table-wrap code {
 }
 
 .tab-view-enter {
-  animation: tab-view-enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tab-view-enter 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bottom-nav {
+  background: var(--sv-header-bg);
+  border-color: var(--sv-header-border);
+  color: var(--sv-text-muted);
+}
+
+.bottom-nav-indicator {
+  transform: translate3d(var(--active-tab-offset), 0, 0);
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.bottom-nav-indicator > div {
+  background: var(--sv-cta-soft-bg);
+}
+
+.bottom-nav-button[aria-current="page"] {
+  color: var(--sv-cta-soft-text);
+}
+
+.bottom-nav-button:focus-visible {
+  outline: 2px solid var(--sv-text-accent);
+  outline-offset: -2px;
 }
 
 /* Inset / Secondary Surfaces (fixes Example Sentence box & Dictionary empty states) */
@@ -1015,8 +1068,14 @@ html[data-theme="spiderverse"] .sv-cloze-miss {
 @media (prefers-reduced-motion: reduce) {
   .tab-view-enter,
   .sheet-backdrop-enter,
-  .sheet-enter {
+  .sheet-enter,
+  .spiderverse-enter,
+  .spiderverse-glitch-text,
+  .animate-shake {
     animation: none;
+  }
+  .bottom-nav-indicator {
+    transition: none;
   }
 }
 

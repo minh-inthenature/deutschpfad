@@ -1,3 +1,5 @@
+import { AnswerBurst } from './ui/AnswerBurst';
+import { TactileButton } from './ui/TactileButton';
 import { InteractiveSentence } from './InteractiveSentence';
 import { useBackNavigationScope } from '../context/BackNavigationContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -73,7 +75,9 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
   const [typedValue, setTypedValue] = useState('');
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [rawUserAnswer, setRawUserAnswer] = useState('');
+  const submissionStarted = useRef(false);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [evalResult, setEvalResult] = useState<ContextClozeEvalResult | null>(null);
   const [mistakeId, setMistakeId] = useState<number | null>(null);
 
@@ -88,6 +92,7 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
     setTypedValue('');
     setHintLevel(0);
     setRawUserAnswer('');
+    submissionStarted.current = false;
     setSubmitted(false);
     setEvalResult(null);
     setMistakeId(null);
@@ -127,20 +132,26 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
   };
 
   const submitAnswer = async (rawAnswer: string, usedChoice: boolean) => {
-    if (submitted) return;
+    if (submissionStarted.current) return;
+    submissionStarted.current = true;
     const evaluation = evaluateContextClozeAnswer(rawAnswer, cloze);
     setSubmitted(true);
     setEvalResult(evaluation);
     setRawUserAnswer(rawAnswer.trim() || '(blank)');
 
-    const resId = await onSubmitResult({
-      isCorrect: evaluation.isCorrect,
-      userAnswer: rawAnswer.trim() || '(blank)',
-      hadRedundantArticle: evaluation.hadRedundantArticle,
-      usedChoiceFallback: usedChoice,
-    });
-    if (!evaluation.isCorrect && typeof resId === 'number') {
-      setMistakeId(resId);
+    setSaving(true);
+    try {
+      const resId = await onSubmitResult({
+        isCorrect: evaluation.isCorrect,
+        userAnswer: rawAnswer.trim() || '(blank)',
+        hadRedundantArticle: evaluation.hadRedundantArticle,
+        usedChoiceFallback: usedChoice,
+      });
+      if (!evaluation.isCorrect && typeof resId === 'number') {
+        setMistakeId(resId);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -362,27 +373,31 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
               </button>
             </div>
 
-            <button
+            <TactileButton
               type="submit"
               disabled={!typedValue.trim()}
-              className="sv-primary-cta w-full rounded-2xl py-3.5 text-sm font-bold shadow-xs transition-colors duration-150 active:scale-[0.98] disabled:opacity-40"
+              className="sv-primary-cta w-full rounded-2xl py-3.5 text-sm font-bold shadow-xs transition-colors duration-150 disabled:opacity-40"
             >
               Check Answer
-            </button>
+            </TactileButton>
           </form>
         )}
 
-        {!submitted && isChoiceActive && (
+        {isChoiceActive && (
           <div className="mt-3 grid grid-cols-2 gap-2">
             {choices.map((opt) => (
-              <button
+              <TactileButton
                 key={opt}
                 type="button"
+                disabled={submitted}
+                answerOutcome={submitted && opt === rawUserAnswer
+                  ? evalResult?.isCorrect ? 'correct' : 'wrong'
+                  : undefined}
                 onClick={() => void submitAnswer(opt, true)}
-                className="sv-quiz-opt rounded-2xl px-3 py-3 text-center text-sm font-bold transition-colors duration-150 active:scale-[0.98]"
+                className="sv-quiz-opt rounded-2xl px-3 py-3 text-center text-sm font-bold transition-colors duration-150"
               >
                 {opt}
-              </button>
+              </TactileButton>
             ))}
           </div>
         )}
@@ -391,8 +406,10 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
         {submitted && evalResult && (
           <div
             data-correct={evalResult.isCorrect ? 'true' : 'false'}
+            data-answer-motion={isChoiceActive ? undefined : evalResult.isCorrect ? 'correct' : 'wrong'}
             className="sv-quiz-feedback mt-3 rounded-2xl p-3.5 text-xs leading-relaxed"
           >
+            {!isChoiceActive && evalResult.isCorrect && <AnswerBurst />}
             <div className="flex items-center justify-between gap-2 font-extrabold">
               <span className="flex items-center gap-1.5 text-sm">
                 {evalResult.isCorrect ? (
@@ -437,13 +454,14 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
       </div>
 
       {submitted && (
-        <button
+        <TactileButton
           type="button"
           onClick={onNext}
-          className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition-colors duration-150 active:scale-[0.98]"
+          disabled={saving}
+          className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition-colors duration-150"
         >
           {nextLabel}
-        </button>
+        </TactileButton>
       )}
     </div>
   );

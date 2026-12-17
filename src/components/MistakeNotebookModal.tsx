@@ -1,3 +1,8 @@
+import { TactileButton } from './ui/TactileButton';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
+import { CelebrationScreen } from './CelebrationScreen';
+import { SessionProgress } from './ui/SessionProgress';
+import { AnswerBurst } from './ui/AnswerBurst';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BottomSheet } from './BottomSheet';
@@ -112,11 +117,14 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   const aiKeyReady = hasGeminiKey();
 
   // Targeted Weak-Items Drill state
+  const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo } = useAnswerFeedback();
+  const [showCelebration, setShowCelebration] = useState(false);
   const [drilling, setDrilling] = useState(false);
   useBackHandler(open && drilling, () => setDrilling(false));
   const [drillQueueIds, setDrillQueueIds] = useState<number[]>([]);
   const [drillIdx, setDrillIdx] = useState(0);
   const [drillInput, setDrillInput] = useState('');
+  const drillSubmissionStarted = useRef(false);
   const [drillSubmitted, setDrillSubmitted] = useState(false);
   const [drillRight, setDrillRight] = useState(false);
   const [drillJustResolved, setDrillJustResolved] = useState(false);
@@ -159,6 +167,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   useEffect(() => {
     if (!open) {
       autoStartedRef.current = false;
+      setShowCelebration(false);
       setDrilling(false);
       return;
     }
@@ -170,27 +179,31 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
         .map((m) => m.id!)
         .filter(Boolean);
       if (ids.length > 0) {
+        resetAnswerFeedback();
         setDrillQueueIds(ids);
         setDrillIdx(0);
         setDrillInput('');
         setDrillSubmitted(false);
+        drillSubmissionStarted.current = false;
         setDrillRight(false);
         setDrillJustResolved(false);
         setDrillStats({ total: 0, right: 0, resolved: 0 });
         setDrilling(true);
       }
     }
-  }, [open, autoStartDrill, allMistakes]);
+  }, [open, autoStartDrill, allMistakes, resetAnswerFeedback]);
 
   if (!open) return null;
 
   const startWeakDrill = () => {
     const ids = activeInCategory.map((m) => m.id!).filter(Boolean);
     if (ids.length === 0) return;
+    resetAnswerFeedback();
     setDrillQueueIds(ids);
     setDrillIdx(0);
     setDrillInput('');
     setDrillSubmitted(false);
+    drillSubmissionStarted.current = false;
     setDrillRight(false);
     setDrillJustResolved(false);
     setDrillStats({ total: 0, right: 0, resolved: 0 });
@@ -198,7 +211,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   };
 
   const evaluateDrillAnswer = async (userAnswer: string) => {
-    if (!currentDrillItem?.id || drillSubmitted) return;
+    if (!currentDrillItem?.id || drillSubmissionStarted.current) return;
+    drillSubmissionStarted.current = true;
+    setDrillInput(userAnswer);
     const cleanedUser = userAnswer.trim().replace(/[.,!?;:]+$/g, '').replace(/\s+/g, ' ');
     const cleanedCorrect = currentDrillItem.correctAnswer
       .trim()
@@ -213,6 +228,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
     setDrillSubmitted(true);
     setDrillRight(isRight);
+    giveAnswerFeedback(isRight);
 
     let resolvedNow = false;
     if (isRight) {
@@ -240,9 +256,11 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
   };
 
   const handleNextDrill = () => {
+    if (drillIdx + 1 === drillQueueIds.length && drillStats.total > 0) setShowCelebration(true);
     setDrillIdx((i) => i + 1);
     setDrillInput('');
     setDrillSubmitted(false);
+    drillSubmissionStarted.current = false;
     setDrillRight(false);
     setDrillJustResolved(false);
   };
@@ -616,6 +634,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
           )}
 
           {/* ==================== TARGETED WEAK-ITEMS DRILL ==================== */}
+          {drilling && currentDrillItem && (
+            <SessionProgress percent={100 * drillStats.total / Math.max(drillQueueIds.length, 1)} combo={comboCount} />
+          )}
           {drilling &&
             (currentDrillItem ? (
               (() => {
@@ -652,6 +673,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                             : 'Finish Drill'
                         }
                         onSubmitAnswer={async ({ isCorrect, wrongAnswerLabel }) => {
+                          giveAnswerFeedback(isCorrect);
                           let resolvedNow = false;
                           if (isCorrect) {
                             resolvedNow = await recordMistakeCorrect({
@@ -799,15 +821,16 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                           { art: 'das', cls: 'border-emerald-300 bg-emerald-700 text-white' },
                         ] as const
                       ).map(({ art, cls }) => (
-                        <button
+                        <TactileButton
                           key={art}
                           type="button"
                           disabled={drillSubmitted}
                           onClick={() => void evaluateDrillAnswer(art as GermanArticle)}
-                          className={`rounded-2xl border py-4 text-base font-extrabold transition active:scale-95 disabled:opacity-55 ${cls}`}
+                          answerOutcome={drillSubmitted && art === drillInput ? drillRight ? 'correct' : 'wrong' : undefined}
+                          className={`rounded-2xl border py-4 text-base font-extrabold transition disabled:opacity-55 ${cls}`}
                         >
                           {art}
-                        </button>
+                        </TactileButton>
                       ))}
                     </div>
                   ) : (
@@ -847,13 +870,13 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                       />
 
                       {!drillSubmitted && (
-                        <button
+                        <TactileButton
                           type="submit"
                           disabled={!drillInput.trim()}
-                          className="w-full rounded-2xl bg-blue-700 py-3.5 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] disabled:bg-stone-300"
+                          className="w-full rounded-2xl bg-blue-700 py-3.5 text-sm font-bold text-white shadow-xs transition disabled:bg-stone-300"
                         >
                           Check Answer
-                        </button>
+                        </TactileButton>
                       )}
                     </form>
                   )}
@@ -861,12 +884,14 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                   {/* Feedback */}
                   {drillSubmitted && (
                     <div
+                      data-answer-motion={currentDrillItem.mistakeType === 'Article' ? undefined : drillRight ? 'correct' : 'wrong'}
                       className={`mt-4 rounded-2xl border p-3.5 text-xs ${
                         drillRight
                           ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
                           : 'border-red-200 bg-red-50 text-red-950'
                       }`}
                     >
+                      {currentDrillItem.mistakeType !== 'Article' && drillRight && <AnswerBurst />}
                       <div className="flex items-center gap-1.5 font-extrabold">
                         {drillRight ? (
                           <>
@@ -892,13 +917,14 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                 </div>
 
                 {drillSubmitted && (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={handleNextDrill}
-                    className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+                    disabled={drillStats.total <= drillIdx}
+                    className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
                   >
                     {drillIdx + 1 < drillQueueIds.length ? 'Next Weak Item' : 'Finish Drill'}
-                  </button>
+                  </TactileButton>
                 )}
               </div>
                 );
@@ -936,6 +962,18 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
             ))}
         </div>
       </BottomSheet>
+
+      {open && drilling && showCelebration && (
+        <CelebrationScreen
+          title="Quick Drill complete!"
+          correct={drillStats.right}
+          answered={drillStats.total}
+          itemLabel="Mistakes Rescued"
+          itemCount={drillStats.resolved}
+          bestCombo={bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
+      )}
 
       <CardEditSheet
         open={Boolean(editingVocabCard)}

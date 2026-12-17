@@ -1,0 +1,229 @@
+:root {
+  --streak-surface: var(--sv-card-bg);
+  --streak-inset: var(--sv-inset-bg);
+  --streak-text: var(--sv-text-main);
+  --streak-muted: var(--sv-text-muted);
+  --streak-border: var(--sv-card-border);
+  --streak-accent: #9b3d17;
+  --streak-soft: #fff3e6;
+  --streak-completed: #a84721;
+  --streak-on-completed: #fff;
+  --streak-flame-tip: #ffb23f;
+  --streak-flame-base: #f26340;
+  --streak-flame-core: #ffe4a4;
+  --study-progress-track: #e9e4de;
+  --study-reviews-fill: #b74d32;
+  --study-words-fill: #315e7a;
+}
+
+html:is(.dark, [data-theme="dark"]) {
+  --streak-surface: #191b20;
+  --streak-inset: #252830;
+  --streak-text: #f5f2ed;
+  --streak-muted: #b6bac3;
+  --streak-border: #393d47;
+  --streak-accent: #ffc48d;
+  --streak-soft: #34271f;
+  --streak-completed: #ffc48d;
+  --streak-on-completed: #331d12;
+  --study-progress-track: #3b3e48;
+  --study-reviews-fill: #f39b83;
+  --study-words-fill: #91c7e5;
+}
+
+html[data-theme="spiderverse"] {
+  --streak-accent: #ff9c87;
+  --streak-soft: #261619;
+  --streak-completed: #ff9c87;
+  --streak-on-completed: #340d0c;
+  --streak-flame-tip: #ffc36a;
+  --streak-flame-base: #f35454;
+  --study-progress-track: #393137;
+  --study-reviews-fill: #f57b76;
+  --study-words-fill: #b7b6e3;
+}
+
+html[data-theme="warm-forest"] {
+  --streak-accent: var(--forest-amber);
+  --streak-soft: var(--forest-soft-amber);
+  --streak-completed: var(--forest-amber);
+  --streak-on-completed: var(--forest-amber-on);
+  --streak-flame-tip: #ffca69;
+  --streak-flame-base: #eb7d49;
+  --study-progress-track: #33463b;
+  --study-reviews-fill: var(--forest-amber);
+  --study-words-fill: var(--forest-green-ink);
+}
+
+.streak-sheet[role="dialog"] {
+  background: var(--streak-surface);
+  color: var(--streak-text);
+}
+
+.streak-sheet[role="dialog"] > :first-child {
+  background: inherit;
+}
+
+.streak-close,
+.streak-milestone,
+.streak-hero {
+  background: var(--streak-inset);
+  border-color: var(--streak-border);
+}
+
+.streak-pill {
+  background: var(--streak-surface);
+  border-color: var(--streak-border);
+  color: var(--streak-text);
+}
+
+.streak-pill:hover,
+.streak-close:hover {
+  background: var(--streak-soft);
+}
+
+.streak-pill svg,
+.streak-accent {
+  color: var(--streak-accent);
+}
+
+.streak-pill[data-active="false"] svg,
+.streak-muted {
+  color: var(--streak-muted);
+}
+
+.streak-hero[data-active="true"] {
+  background: var(--streak-soft);
+}
+
+.streak-status {
+  color: var(--streak-muted);
+}
+
+.streak-hero[data-active="true"] .streak-status {
+  color: var(--streak-accent);
+}
+
+.streak-counters {
+  border-color: var(--streak-border);
+}
+
+.streak-counters > :first-child {
+  border-color: var(--streak-border);
+}
+
+.streak-flame-halo {
+  fill: var(--streak-accent);
+  opacity: .09;
+}
+
+.streak-flame-outline {
+  stroke: var(--streak-muted);
+}
+
+.streak-flame-core {
+  fill: var(--streak-muted);
+  opacity: .35;
+}
+
+.streak-flame[data-active="true"] .streak-flame-core {
+  fill: var(--streak-flame-core);
+  opacity: 1;
+}
+
+.streak-day {
+  position: relative;
+  background: var(--streak-inset);
+  border: 1px solid var(--streak-border);
+  color: var(--streak-muted);
+}
+
+.streak-day[data-status="completed"] {
+  background: var(--streak-completed);
+  border-color: var(--streak-completed);
+  color: var(--streak-on-completed);
+}
+
+.streak-day[data-status="upcoming"] {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--streak-muted) 60%, var(--streak-border));
+  border-style: dashed;
+}
+
+.streak-day[data-today="true"] {
+  outline: 1px solid var(--streak-accent);
+  outline-offset: 2px;
+}
+
+.study-progress-track {
+  background: var(--study-progress-track);
+}
+
+.study-progress-fill {
+  background: var(--streak-completed);
+  transform-origin: left center;
+}
+
+.study-progress-fill[data-goal="reviews"] {
+  background: var(--study-reviews-fill);
+}
+
+.study-progress-fill[data-goal="words"] {
+  background: var(--study-words-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .streak-flame[data-active="true"] .streak-flame-shape {
+    animation: streak-flicker 2.4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center bottom;
+  }
+
+  .streak-flame[data-active="true"] .streak-flame-halo {
+    animation: streak-halo 2.4s ease-in-out infinite;
+  }
+
+  .streak-day[data-today="true"]::after {
+    position: absolute;
+    inset: -2px;
+    border: 1px solid var(--streak-accent);
+    border-radius: inherit;
+    pointer-events: none;
+    content: '';
+    animation: streak-ring 2.6s ease-out infinite;
+  }
+
+  .study-progress-fill {
+    transition: transform 320ms ease-out;
+  }
+
+  .cefr-progress-fill {
+    animation: cefr-progress-enter 560ms cubic-bezier(.2, .75, .3, 1);
+    transition: transform 360ms ease-out;
+  }
+
+  .quick-drill-icon {
+    transition: transform 110ms ease-out;
+  }
+
+  .quick-drill-cta:active .quick-drill-icon {
+    transform: rotate(-11deg) scale(1.13);
+  }
+}
+
+@keyframes streak-flicker {
+  50% { transform: scale(.97, 1.04) rotate(2deg); }
+}
+
+@keyframes streak-halo {
+  50% { opacity: .15; }
+}
+
+@keyframes streak-ring {
+  0% { opacity: .35; transform: scale(1); }
+  60%, 100% { opacity: 0; transform: scale(1.25); }
+}
+
+@keyframes cefr-progress-enter {
+  from { transform: scaleX(0); }
+}

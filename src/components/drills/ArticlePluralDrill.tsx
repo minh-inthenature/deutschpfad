@@ -1,3 +1,7 @@
+import { TactileButton } from '../ui/TactileButton';
+import { useAnswerFeedback } from '../../hooks/useAnswerFeedback';
+import { CelebrationScreen } from '../CelebrationScreen';
+import { AnswerBurst } from '../ui/AnswerBurst';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -39,6 +43,7 @@ interface ArticlePluralDrillProps {
     total: number;
     right: number;
     done: number;
+    combo: number;
   }) => void;
 }
 
@@ -119,10 +124,13 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
     return nounPool;
   }, [vocab, pinnedIds, nounPool]);
 
+  const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo, correctCount, answerCount } = useAnswerFeedback();
+  const [showCelebration, setShowCelebration] = useState(false);
   const prevLevelRef = useRef(levelFilter);
   useEffect(() => {
     if (prevLevelRef.current !== levelFilter) {
       prevLevelRef.current = levelFilter;
+      resetAnswerFeedback();
       setPinnedIds(null);
       setIndex(0);
       setStats({ done: 0, perfect: 0 });
@@ -136,7 +144,7 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
       setStep2Correct(false);
       setStep2MistakeId(null);
     }
-  }, [levelFilter]);
+  }, [levelFilter, resetAnswerFeedback]);
 
   useEffect(() => {
     onProgressChange?.({
@@ -144,8 +152,9 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
       total: deck.length,
       right: stats.perfect,
       done: stats.done,
+      combo: comboCount,
     });
-  }, [index, deck.length, stats.perfect, stats.done, onProgressChange]);
+  }, [index, deck.length, stats.perfect, stats.done, comboCount, onProgressChange]);
 
   const card: VocabItem | undefined = deck[index];
 
@@ -179,6 +188,7 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
     const isRight = art === card.article;
     setPickedArticle(art);
     setStep1Correct(isRight);
+    giveAnswerFeedback(isRight);
 
     const itemTitle = formatWordWithArticle(card.article, card.german);
     if (isRight) {
@@ -223,6 +233,7 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
     if (!card?.id) return;
     setStep2Submitted(true);
     setStep2Correct(isPluralRight);
+    giveAnswerFeedback(isPluralRight);
 
     const itemTitle = formatWordWithArticle(card.article, card.german);
     if (isPluralRight) {
@@ -276,11 +287,13 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
   };
 
   const handleNext = () => {
+    if (index + 1 === deck.length) setShowCelebration(true);
     setIndex((i) => i + 1);
     resetCardState();
   };
 
   const handleRestart = () => {
+    resetAnswerFeedback();
     setPinnedIds(null);
     setIndex(0);
     setStats({ done: 0, perfect: 0 });
@@ -307,6 +320,17 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
           <RotateCcw className="h-4 w-4" />
           Practice Another Batch
         </button>
+        {showCelebration && (
+          <CelebrationScreen
+            title="Article and plural complete!"
+            correct={correctCount}
+            answered={answerCount}
+            itemLabel="Words Reviewed"
+            itemCount={stats.done}
+            bestCombo={bestCombo}
+            onContinue={() => setShowCelebration(false)}
+          />
+        )}
       </div>
     );
   }
@@ -392,16 +416,17 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
                   { art: 'das', sub: 'neut.', cls: 'border-emerald-300 bg-emerald-700 text-white' },
                 ] as const
               ).map(({ art, sub, cls }) => (
-                <button
+                <TactileButton
                   key={art}
                   type="button"
                   disabled={pickedArticle !== null}
                   onClick={() => void handleStep1Tap(art)}
-                  className={`flex flex-col items-center justify-center rounded-2xl border py-4 shadow-xs transition active:scale-95 disabled:opacity-60 ${cls}`}
+                  answerOutcome={pickedArticle === art ? step1Correct ? 'correct' : 'wrong' : undefined}
+                  className={`flex flex-col items-center justify-center rounded-2xl border py-4 shadow-xs transition disabled:opacity-60 ${cls}`}
                 >
                   <span className="text-lg font-extrabold leading-none">{art}</span>
                   <span className="mt-1 text-[10px] font-semibold opacity-85">{sub}</span>
-                </button>
+                </TactileButton>
               ))}
             </div>
           </div>
@@ -469,13 +494,13 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
                 />
 
                 {!step2Submitted && (
-                  <button
+                  <TactileButton
                     type="submit"
                     disabled={!pluralTyped.trim()}
-                    className="w-full rounded-2xl bg-blue-700 py-3.5 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] disabled:bg-stone-300"
+                    className="w-full rounded-2xl bg-blue-700 py-3.5 text-sm font-bold text-white shadow-xs transition disabled:bg-stone-300"
                   >
                     Check Plural
-                  </button>
+                  </TactileButton>
                 )}
               </form>
             ) : (
@@ -489,15 +514,16 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
                     else if (isPicked) cls = 'border-red-400 bg-red-50 text-red-900';
                   }
                   return (
-                    <button
+                    <TactileButton
                       key={opt}
                       type="button"
                       disabled={step2Submitted}
                       onClick={() => void handlePickMcqPlural(opt)}
-                      className={`rounded-2xl border px-3 py-3 text-sm font-bold transition active:scale-95 ${cls}`}
+                      answerOutcome={step2Submitted && isPicked ? step2Correct ? 'correct' : 'wrong' : undefined}
+                      className={`rounded-2xl border px-3 py-3 text-sm font-bold transition ${cls}`}
                     >
                       {opt}
-                    </button>
+                    </TactileButton>
                   );
                 })}
               </div>
@@ -506,12 +532,14 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
             {/* PLURAL DIFF FEEDBACK */}
             {step2Submitted && diff && (
               <div
+                data-answer-motion={pluralInputMode === 'type' ? step2Correct ? 'correct' : 'wrong' : undefined}
                 className={`rounded-2xl border p-3.5 text-xs ${
                   step2Correct
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
                     : 'border-red-200 bg-red-50 text-red-950'
                 }`}
               >
+                {pluralInputMode === 'type' && step2Correct && <AnswerBurst />}
                 <div className="flex items-center gap-1.5 font-extrabold">
                   {step2Correct ? (
                     <>
@@ -561,13 +589,13 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
       </div>
 
       {step2Submitted && (
-        <button
+        <TactileButton
           type="button"
           onClick={handleNext}
-          className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+          className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
         >
           Next Noun
-        </button>
+        </TactileButton>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Flame,
@@ -14,7 +14,8 @@ import {
   Settings,
 } from 'lucide-react';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
-import { useTheme } from '../context/ThemeContext';
+import { StreakModal } from '../components/StreakModal';
+import { TactileButton } from '../components/ui/TactileButton';
 import {
   db,
   getTodayDateString,
@@ -26,6 +27,7 @@ import {
 import { GRAMMAR_CHAPTERS } from '../data/grammar';
 import type { TabId } from '../components/BottomNav';
 import { countDueGrammarReviewItems } from '../utils/grammarReview';
+import { getStudyStreak } from '../utils/studyStreak';
 import {
   CEFR_ORDER,
   formatWordWithArticle,
@@ -52,6 +54,33 @@ function hashDateKey(dateStr: string): number {
   return hash;
 }
 
+function DailyGoalProgress({ kind, completed, available }: {
+  kind: 'reviews' | 'words';
+  completed: number;
+  available: number;
+}) {
+  const reviews = kind === 'reviews';
+  const target = Math.min(reviews ? 20 : 6, completed + available);
+  const width = target > 0 ? Math.min(100, 100 * completed / target) : 0;
+
+  return (
+    <div className="mt-2.5 space-y-1.5">
+      <div className="study-progress-track h-1.5 overflow-hidden rounded-full" aria-hidden="true">
+        <div
+          className="study-progress-fill h-full rounded-full"
+          data-goal={kind}
+          style={{ transform: `scaleX(${width / 100})` }}
+        />
+      </div>
+      <p className="streak-muted text-[11px] leading-tight font-medium tabular-nums">
+        {target > 0
+          ? `${completed} / ${target} ${reviews ? 'reviewed' : 'learned'} today`
+          : reviews ? 'No reviews due' : 'No new words left'}
+      </p>
+    </div>
+  );
+}
+
 export const HomeView: React.FC<HomeViewProps> = ({
   onNavigate,
   onOpenMilestone,
@@ -69,12 +98,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [],
   );
 
-  const { theme } = useTheme();
-  const isSpider = theme === 'spiderverse';
   const [spotlightToggle, setSpotlightToggle] = useState<'auto' | 'today'>('auto');
   const [learnedToast, setLearnedToast] = useState<string | null>(null);
+  const [streakOpen, setStreakOpen] = useState(false);
+  const [todayStr, setTodayStr] = useState(() => getTodayDateString());
 
-  const todayStr = getTodayDateString();
+  useEffect(() => {
+    let timer: number | undefined;
+    const refreshDay = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      setTodayStr(getTodayDateString(now));
+      const nextMidnight = new Date(now);
+      nextMidnight.setHours(24, 0, 0, 0);
+      timer = window.setTimeout(refreshDay, nextMidnight.getTime() - now.getTime());
+    };
+    refreshDay();
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, []);
+
+  const streak = useMemo(
+    () => getStudyStreak(studyLogs ?? [], new Date(`${todayStr}T12:00:00`)),
+    [studyLogs, todayStr],
+  );
 
   const stats = useMemo(() => {
     const vList = vocab ?? [];
@@ -118,23 +168,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       reviewsCompleted: 0,
     };
 
-    // Streak calculation
-    let streak = 0;
-    const cursor = new Date();
-    for (let i = 0; i < 365; i++) {
-      const key = getTodayDateString(cursor);
-      const entry = logMap.get(key);
-      const active =
-        entry &&
-        (entry.minutesStudied > 0 || entry.wordsLearned > 0 || entry.reviewsCompleted > 0);
-      if (active) {
-        streak++;
-      } else if (i > 0) {
-        break;
-      }
-      cursor.setDate(cursor.getDate() - 1);
-    }
-
     // 30-day consistency heatmap
     const heatmap: {
       date: string;
@@ -144,7 +177,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }[] = [];
     let activeDays30 = 0;
     for (let offset = 29; offset >= 0; offset--) {
-      const d = new Date();
+      const d = new Date(`${todayStr}T12:00:00`);
       d.setDate(d.getDate() - offset);
       const key = getTodayDateString(d);
       const entry = logMap.get(key);
@@ -218,7 +251,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       cefrProgress,
       overallPct,
       todayLog,
-      streak,
       heatmap,
       activeDays30,
       nextMilestone,
@@ -265,38 +297,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Warm Editorial Header */}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          {isSpider ? (
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A0A0C] shadow-xs ring-1 ring-[#3A0D11]">
-              <svg viewBox="0 0 36 36" className="h-7 w-7" aria-hidden="true">
-                <ellipse
-                  cx="18"
-                  cy="18"
-                  rx="11"
-                  ry="13"
-                  fill="#111113"
-                  stroke="#C81D25"
-                  strokeWidth="2.2"
-                />
-                <path
-                  d="M16.5 17.5L10.5 13C10 17.5 12.2 21 16 20Z"
-                  fill="#FFFFFF"
-                />
-                <path
-                  d="M19.5 17.5L25.5 13C26 17.5 23.8 21 20 20Z"
-                  fill="#FFFFFF"
-                />
-              </svg>
-            </div>
-          ) : (
-            <div className="flex h-9 w-9 flex-col overflow-hidden rounded-xl shadow-xs ring-1 ring-slate-900/15">
-              <div className="flex-1 bg-slate-950" />
-              <div className="flex-1 bg-red-600" />
-              <div className="flex-1 bg-amber-400" />
-            </div>
-          )}
+          <img
+            src={import.meta.env.BASE_URL + 'favicon.png'}
+            alt=""
+            width={36}
+            height={36}
+            className="size-9 shrink-0 rounded-xl"
+          />
           <div>
             <h1 className="font-editorial text-xl font-bold tracking-tight text-slate-950 leading-none">
-              DeutschPfad
+              Deus
             </h1>
             <p className="mt-1 text-[11px] font-medium text-stone-500">
               Daily German · A0 to B1
@@ -305,18 +315,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-bold shadow-2xs ${
-              isSpider
-                ? 'border-[#3A0D11] bg-[#161618] text-[#EF4444]'
-                : 'border-stone-200 bg-white text-slate-800'
-            }`}
+          <TactileButton
+            type="button"
+            onClick={() => setStreakOpen(true)}
+            aria-label={`Open Streak Sanctuary, ${streak.current} ${streak.current === 1 ? 'day' : 'days'}`}
+            aria-haspopup="dialog"
+            aria-expanded={streakOpen}
+            data-active={streak.activeToday}
+            className="streak-pill inline-flex h-11 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold tabular-nums"
           >
-            <Flame
-              className={`h-3.5 w-3.5 ${isSpider ? 'text-[#EF4444]' : 'text-amber-500'}`}
-            />
-            {stats.streak}d
-          </span>
+            <Flame className="size-4" aria-hidden="true" />
+            {streak.current}d
+          </TactileButton>
           <ThemeToggleButton />
           <button
             type="button"
@@ -446,14 +456,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             )}
 
-            <button
+            <TactileButton
               type="button"
               onClick={() => onOpenMistakes(true)}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-red-700 py-3.5 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+              className="quick-drill-cta wf-primary-cta mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-red-700 py-3.5 text-sm font-bold text-white shadow-xs transition"
             >
-              <Zap className="h-4 w-4 fill-current" />
+              <Zap className="quick-drill-icon h-4 w-4 fill-current" aria-hidden="true" />
               Quick Drill
-            </button>
+            </TactileButton>
           </div>
         )}
 
@@ -576,14 +586,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </span>
             <ChevronRight className="h-4 w-4 text-stone-400" />
           </div>
-          <div className="mt-3">
+          <div className="mt-3 w-full">
             <p className="text-2xl font-extrabold tracking-tight text-slate-950">
               {stats.dueCount}
             </p>
             <p className="text-xs font-bold text-slate-800">Due Reviews</p>
-            <p className="text-[11px] text-stone-500">
-              {stats.todayLog.reviewsCompleted} done today
-            </p>
+            <DailyGoalProgress kind="reviews" completed={stats.todayLog.reviewsCompleted} available={stats.dueCount} />
           </div>
         </button>
 
@@ -598,14 +606,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </span>
             <ChevronRight className="h-4 w-4 text-stone-400" />
           </div>
-          <div className="mt-3">
+          <div className="mt-3 w-full">
             <p className="text-2xl font-extrabold tracking-tight text-slate-950">
               {stats.newCount}
             </p>
             <p className="text-xs font-bold text-slate-800">New Words</p>
-            <p className="text-[11px] text-stone-500">
-              {stats.todayLog.wordsLearned} learned today
-            </p>
+            <DailyGoalProgress kind="words" completed={stats.todayLog.wordsLearned} available={stats.newCount} />
           </div>
         </button>
       </section>
@@ -675,11 +681,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span className="text-xs font-extrabold text-slate-950">{band.level}</span>
                   <span className="text-[10px] font-bold text-stone-600">{band.pct}%</span>
                 </div>
-                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-stone-200">
-                  <div
-                    className={`h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none ${barColor}`}
-                    style={{ transform: `scaleX(${band.pct / 100})` }}
-                  />
+                <div className="study-progress-track mt-1.5 h-2 w-full overflow-hidden rounded-full" aria-hidden="true">
+                  {vocab !== undefined && (
+                    <div
+                      className={`cefr-progress-fill wf-progress-bar h-full w-full origin-left rounded-full ${barColor}`}
+                      style={{ transform: `scaleX(${band.pct / 100})` }}
+                    />
+                  )}
                 </div>
                 <p className="mt-1.5 text-[9px] font-semibold text-stone-500">
                   {band.vocabLearned}/{band.vocabTotal}w
@@ -744,6 +752,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ))}
         </div>
       </section>
+
+      <StreakModal open={streakOpen} onClose={() => setStreakOpen(false)} streak={streak} />
     </div>
   );
 };

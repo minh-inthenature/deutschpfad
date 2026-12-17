@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { ThemeProvider } from './context/ThemeContext';
+import { installSoundUnlock } from './utils/soundEngine';
+
+installSoundUnlock();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

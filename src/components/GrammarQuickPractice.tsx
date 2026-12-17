@@ -1,4 +1,9 @@
-import React, { useRef, useState } from 'react';
+import { TactileButton } from './ui/TactileButton';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
+import { CelebrationScreen } from './CelebrationScreen';
+import { SessionProgress } from './ui/SessionProgress';
+import { AnswerBurst } from './ui/AnswerBurst';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, RotateCcw, Sparkles, XCircle } from 'lucide-react';
 import type {
   ClozeQuickPracticeItem,
@@ -116,22 +121,24 @@ const ClozeDrillCard: React.FC<{
               </button>
             ))}
           </div>
-          <button
+          <TactileButton
             type="button"
             disabled={!value.trim()}
             onClick={handleCheck}
-            className="sv-primary-cta h-8 shrink-0 rounded-xl px-3.5 text-xs font-bold transition active:scale-95 disabled:opacity-40"
+            className="sv-primary-cta h-8 shrink-0 rounded-xl px-3.5 text-xs font-bold transition disabled:opacity-40"
           >
             Check
-          </button>
+          </TactileButton>
         </div>
       )}
 
       {checked && (
         <div
           data-correct={isRight ? 'true' : 'false'}
+          data-answer-motion={isRight ? 'correct' : 'wrong'}
           className="sv-quiz-feedback mt-2.5 rounded-xl p-2.5 text-xs leading-snug"
         >
+          {isRight && <AnswerBurst />}
           <div className="flex items-center gap-1.5 font-extrabold">
             {isRight ? (
               <>
@@ -198,16 +205,17 @@ const McqDrillCard: React.FC<{
             else if (isPicked) stateAttr = 'wrong';
           }
           return (
-            <button
+            <TactileButton
               key={opt}
               type="button"
               disabled={picked !== null}
               onClick={() => handlePick(opt)}
               data-state={stateAttr}
-              className="sv-quiz-opt rounded-xl px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.98]"
+              answerOutcome={isPicked ? opt === item.answer ? 'correct' : 'wrong' : undefined}
+              className="sv-quiz-opt rounded-xl px-3 py-2 text-left text-xs font-semibold transition"
             >
               {opt}
-            </button>
+            </TactileButton>
           );
         })}
       </div>
@@ -325,21 +333,23 @@ const WordOrderDrillCard: React.FC<{
       </div>
 
       {!checked && (
-        <button
+        <TactileButton
           type="button"
           disabled={!allPlaced}
           onClick={handleCheck}
-          className="sv-primary-cta mt-2.5 w-full rounded-xl py-2 text-xs font-bold transition active:scale-[0.98] disabled:opacity-40"
+          className="sv-primary-cta mt-2.5 w-full rounded-xl py-2 text-xs font-bold transition disabled:opacity-40"
         >
           Check Word Order
-        </button>
+        </TactileButton>
       )}
 
       {checked && (
         <div
           data-correct={isRight ? 'true' : 'false'}
+          data-answer-motion={isRight ? 'correct' : 'wrong'}
           className="sv-quiz-feedback mt-2.5 rounded-xl p-2.5 text-xs leading-snug"
         >
+          {isRight && <AnswerBurst />}
           <p className="font-extrabold">
             {isRight ? '✓ Correct word order!' : `✗ Order: ${item.correctOrder.join(' ')}`}
           </p>
@@ -354,8 +364,19 @@ const WordOrderDrillCard: React.FC<{
 
 export const GrammarQuickPractice: React.FC<GrammarQuickPracticeProps> = ({ items }) => {
   const [solvedIds, setSolvedIds] = useState<Set<string>>(() => new Set());
+  const { giveAnswerFeedback, comboCount, bestCombo, correctCount, answerCount } = useAnswerFeedback();
+  const [showCelebration, setShowCelebration] = useState(false);
+  const completed = useRef(false);
+
+  useEffect(() => {
+    if (!completed.current && items.length > 0 && items.every((item) => solvedIds.has(item.id))) {
+      completed.current = true;
+      setShowCelebration(true);
+    }
+  }, [items, solvedIds]);
 
   const markSolved = (id: string, right: boolean) => {
+    giveAnswerFeedback(right);
     if (!right) return;
     setSolvedIds((prev) => {
       const next = new Set(prev);
@@ -380,6 +401,9 @@ export const GrammarQuickPractice: React.FC<GrammarQuickPracticeProps> = ({ item
         </span>
       </div>
 
+      <div className="mb-2">
+        <SessionProgress percent={100 * solvedIds.size / items.length} combo={comboCount} />
+      </div>
       <div className="space-y-3">
         {items.map((item, idx) => {
           if (item.type === 'cloze') {
@@ -412,6 +436,17 @@ export const GrammarQuickPractice: React.FC<GrammarQuickPracticeProps> = ({ item
           );
         })}
       </div>
+      {showCelebration && (
+        <CelebrationScreen
+          title="Quick Practice complete!"
+          correct={correctCount}
+          answered={answerCount}
+          itemLabel="Questions Mastered"
+          itemCount={solvedIds.size}
+          bestCombo={bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
+      )}
     </section>
   );
 };

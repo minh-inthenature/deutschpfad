@@ -1,3 +1,7 @@
+import { TactileButton } from './ui/TactileButton';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
+import { CelebrationScreen } from './CelebrationScreen';
+import { SessionProgress } from './ui/SessionProgress';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../context/BackNavigationContext';
@@ -340,6 +344,10 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [readerTab, subChapter.id]);
 
+  const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo } = useAnswerFeedback();
+  const [showCelebration, setShowCelebration] = useState(false);
+  const finishingQuiz = useRef(false);
+
   // 10-question targeted practice state
   const [qIndex, setQIndex] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
@@ -361,12 +369,14 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
   const currentQuestion = subChapter.questions[qIndex];
 
   const startQuiz = () => {
+    resetAnswerFeedback();
     setQIndex(0);
     setSelectedOpt(null);
     setSubmitted(false);
     setIsRight(false);
     setCorrectCount(0);
     setLoggedMistakesCount(0);
+    setShowCelebration(false);
     setQuizFinished(false);
     setReaderTab('quiz');
   };
@@ -376,6 +386,7 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
     const right = selectedOpt === currentQuestion.answer;
     setSubmitted(true);
     setIsRight(right);
+    giveAnswerFeedback(right);
 
     if (right) {
       setCorrectCount((c) => c + 1);
@@ -407,12 +418,19 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
     const finalScore = Math.round(
       (correctCount / Math.max(1, subChapter.questions.length)) * 100,
     );
-    await recordBookQuizResult(subChapter.id, subChapter.chapterId, finalScore);
-    await recordStudyActivity({
-      minutesStudied: subChapter.readingMinutes,
-      reviewsCompleted: subChapter.questions.length,
-    });
-    setQuizFinished(true);
+    if (finishingQuiz.current) return;
+    finishingQuiz.current = true;
+    try {
+      await recordBookQuizResult(subChapter.id, subChapter.chapterId, finalScore);
+      await recordStudyActivity({
+        minutesStudied: subChapter.readingMinutes,
+        reviewsCompleted: subChapter.questions.length,
+      });
+      setQuizFinished(true);
+      setShowCelebration(true);
+    } finally {
+      finishingQuiz.current = false;
+    }
   };
 
   const finalScore = Math.round(
@@ -661,14 +679,14 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
                   {isRead ? 'Chapter Read ✓' : 'Mark Chapter Read'}
                 </button>
 
-                <button
+                <TactileButton
                   type="button"
                   onClick={startQuiz}
-                  className="sv-primary-cta flex items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-extrabold shadow-xs transition active:scale-[0.98]"
+                  className="sv-primary-cta flex items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-extrabold shadow-xs transition"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Practice Chapter ({subChapter.questions.length} Questions)
-                </button>
+                </TactileButton>
               </div>
             </div>
           )}
@@ -685,14 +703,7 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
                 </span>
               </div>
 
-              <div className="sv-surface-inset h-1.5 w-full overflow-hidden rounded-full">
-                <div
-                  className="sv-progress-fill h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${((qIndex + (submitted ? 1 : 0)) / subChapter.questions.length) * 100}%`,
-                  }}
-                />
-              </div>
+              <SessionProgress percent={100 * (qIndex + Number(submitted)) / Math.max(1, subChapter.questions.length)} combo={comboCount} />
 
               <div className="sv-surface-card rounded-3xl p-5 shadow-xs">
                 <p className="text-sm font-bold leading-snug sv-text-main">
@@ -711,16 +722,17 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
                     }
 
                     return (
-                      <button
+                      <TactileButton
                         key={opt}
                         type="button"
                         disabled={submitted}
                         onClick={() => setSelectedOpt(opt)}
+                        answerOutcome={submitted && selectedOpt === opt ? isRight ? 'correct' : 'wrong' : undefined}
                         data-state={stateAttr}
-                        className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition active:scale-[0.99]"
+                        className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition"
                       >
                         {opt}
-                      </button>
+                      </TactileButton>
                     );
                   })}
                 </div>
@@ -758,22 +770,22 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
               </div>
 
               {!submitted ? (
-                <button
+                <TactileButton
                   type="button"
                   disabled={!selectedOpt}
                   onClick={() => void handleCheckAnswer()}
-                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition active:scale-[0.98] disabled:opacity-40"
+                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition disabled:opacity-40"
                 >
                   Check Answer
-                </button>
+                </TactileButton>
               ) : (
-                <button
+                <TactileButton
                   type="button"
                   onClick={() => void handleNextQuestion()}
-                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition active:scale-[0.98]"
+                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition"
                 >
                   {qIndex + 1 < subChapter.questions.length ? 'Next Question' : 'Finish Practice'}
-                </button>
+                </TactileButton>
               )}
             </div>
           )}
@@ -814,19 +826,30 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
                     Next: {nextSubChapter.code} {nextSubChapter.title}
                   </button>
                 )}
-                <button
+                <TactileButton
                   type="button"
                   onClick={startQuiz}
-                  className="sv-pill-btn inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold active:scale-[0.98]"
+                  className="sv-pill-btn inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Practice Again
-                </button>
+                </TactileButton>
               </div>
             </div>
           )}
         </div>
       </div>
+      {showCelebration && (
+        <CelebrationScreen
+          title="Grammar quiz complete!"
+          correct={correctCount}
+          answered={subChapter.questions.length}
+          itemLabel="Questions Answered"
+          itemCount={subChapter.questions.length}
+          bestCombo={bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
+      )}
     </div>,
     document.body,
   );

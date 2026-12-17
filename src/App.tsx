@@ -17,6 +17,7 @@ import { VocabCheckView } from './views/VocabCheckView';
 import { MilestonesView } from './views/MilestonesView';
 import { DictionaryView } from './views/DictionaryView';
 import { countDueGrammarReviewItems } from './utils/grammarReview';
+import { hapticTap } from './utils/haptics';
 import {
   loadReminderPreferences,
   registerNotificationActionListener,
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
     }
     currentTabRef.current = next;
     setCurrentTab(next);
+    void hapticTap();
   }, []);
   const [pendingMilestoneCode, setPendingMilestoneCode] = useState<string | null>(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
@@ -154,12 +156,8 @@ export const App: React.FC = () => {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-paper">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-12 w-12 flex-col overflow-hidden rounded-2xl shadow-md ring-1 ring-slate-900/10">
-            <div className="flex-1 bg-slate-950" />
-            <div className="flex-1 bg-red-600" />
-            <div className="flex-1 bg-amber-400" />
-          </div>
-          <p className="font-editorial text-base font-bold text-slate-900">DeutschPfad</p>
+          <img src={import.meta.env.BASE_URL + 'favicon.png'} alt="" width={48} height={48} className="size-12 rounded-xl" />
+          <p className="font-editorial text-base font-bold text-slate-900">Deus</p>
         </div>
       </div>
     );
@@ -197,7 +195,7 @@ export const App: React.FC = () => {
             {activeTab === 'dictionary' && <DictionaryView />}
           </div>
           {visitedStudyTabs.has('learn') && (
-            <div hidden={activeTab !== 'learn'} className="tab-view-enter">
+            <div hidden={activeTab !== 'learn'} className={activeTab === 'learn' ? 'tab-view-enter' : undefined}>
               <BackNavigationScope active={activeTab === 'learn'}>
                 <LearnView
                   focusWordId={focusLearnWordId}
@@ -209,7 +207,7 @@ export const App: React.FC = () => {
             </div>
           )}
           {visitedStudyTabs.has('vocab-check') && (
-            <div hidden={activeTab !== 'vocab-check'} className="tab-view-enter">
+            <div hidden={activeTab !== 'vocab-check'} className={activeTab === 'vocab-check' ? 'tab-view-enter' : undefined}>
               <BackNavigationScope active={activeTab === 'vocab-check'}>
                 <VocabCheckView
                   activeMistakesCount={activeMistakesCount}

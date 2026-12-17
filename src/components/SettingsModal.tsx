@@ -15,6 +15,7 @@ import {
   Download,
   Upload,
   Sun,
+  Moon,
   Trees,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
@@ -47,6 +48,7 @@ import {
 } from '../services/customWords';
 import type { VocabItem } from '../db/database';
 import { BottomSheet } from './BottomSheet';
+import { getFeedbackPreference, setFeedbackPreference } from '../utils/feedbackPreferences';
 
 interface SettingsModalProps {
   open: boolean;
@@ -67,6 +69,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const { theme, setTheme } = useTheme();
   const [tab, setTab] = useState<SettingsTab>('notifications');
+  const [soundEffects, setSoundEffects] = useState(() => getFeedbackPreference('soundEffects'));
+  const [hapticFeedback, setHapticFeedback] = useState(() => getFeedbackPreference('hapticFeedback'));
   const [prefs, setPrefs] = useState<ReminderPreferences>(() =>
     loadReminderPreferences(),
   );
@@ -369,7 +373,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-blue-800">
                   Appearance Mode
                 </p>
-                <div className="mt-2.5 grid grid-cols-3 gap-2">
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setTheme('polished')}
@@ -388,6 +392,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     <p className="mt-2 text-xs font-extrabold">Polished</p>
                     <p className="text-[10px] text-stone-500">Warm daylight</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheme('dark')}
+                    aria-pressed={theme === 'dark'}
+                    data-theme-preview="dark"
+                    className={`flex flex-col items-start rounded-2xl border border-stone-200 p-3 text-left ${theme === 'dark' ? 'ring-2 ring-blue-700/35' : ''}`}
+                    style={{ backgroundColor: '#1C2028', color: '#EEF2F8' }}
+                  >
+                    <Moon className="h-4 w-4" />
+                    <p className="mt-2 text-xs font-extrabold">Dark</p>
                   </button>
 
                   <button
@@ -424,6 +440,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <p className="forest-preview-note text-[10px]">Pine &amp; amber</p>
                   </button>
                 </div>
+              </div>
+
+              <div className="rounded-2xl border border-stone-200 bg-white px-4 shadow-2xs">
+                {([
+                  ['Sound Effects', 'soundEffects', soundEffects, setSoundEffects],
+                  ['Haptic Feedback', 'hapticFeedback', hapticFeedback, setHapticFeedback],
+                ] as const).map(([label, preference, enabled, setEnabled]) => (
+                  <label
+                    key={preference}
+                    className="flex cursor-pointer items-center justify-between gap-3 py-3 text-sm font-bold text-slate-900 [&+label]:border-t [&+label]:border-stone-100"
+                  >
+                    {label}
+                    <span className="relative inline-flex h-6 w-11 shrink-0">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={enabled}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setFeedbackPreference(preference, checked);
+                          setEnabled(checked);
+                        }}
+                        className="peer sr-only"
+                      />
+                      <span className="absolute inset-0 rounded-full bg-stone-300 transition-colors peer-checked:bg-blue-800 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2" />
+                      <span className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-xs transition-transform peer-checked:translate-x-5 motion-reduce:transition-none" />
+                    </span>
+                  </label>
+                ))}
               </div>
 
               {/* Daily Reminder Card */}

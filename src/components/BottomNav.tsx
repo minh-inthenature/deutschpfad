@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type CSSProperties } from 'react';
 import { Home, BookOpen, CheckCircle2, Flag, BookA } from 'lucide-react';
 
 export type TabId = 'home' | 'learn' | 'vocab-check' | 'milestones' | 'dictionary';
@@ -25,9 +25,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 border-t border-stone-200 bg-white/95 backdrop-blur-md pb-safe"
+      className="bottom-nav fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 border-t pb-safe"
     >
-      <div className="grid grid-cols-5 px-1 pt-1.5 pb-1.5">
+      <div className="relative mx-1 grid grid-cols-5 py-1.5">
+        <div
+          aria-hidden="true"
+          className="bottom-nav-indicator pointer-events-none absolute top-2.5 left-0 flex w-1/5 justify-center"
+          style={{ '--active-tab-offset': `${NAV_ITEMS.findIndex(({ id }) => id === activeTab) * 100}%` } as CSSProperties}
+        >
+          <div className="h-7 w-10 rounded-full" />
+        </div>
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -36,14 +43,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               type="button"
               onClick={() => onSelectTab(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 transition-all active:scale-95 ${
-                isActive ? 'text-slate-950' : 'text-stone-500 hover:text-slate-700'
-              }`}
+              className="bottom-nav-button relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1"
             >
               <span
-                className={`relative flex h-7 w-10 items-center justify-center rounded-full transition-all duration-150 ease-out ${
-                  isActive ? 'scale-100 bg-slate-900 text-white' : 'scale-95 bg-transparent'
-                }`}
+                className="relative flex h-7 w-10 items-center justify-center"
               >
                 <Icon className={`h-[17px] w-[17px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
                 {id === 'vocab-check' && dueCount > 0 && (

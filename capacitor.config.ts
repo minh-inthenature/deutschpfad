@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.deutschpfad.app',
-  appName: 'DeutschPfad',
+  appName: 'Deus',
   webDir: 'dist',
   android: {
     allowMixedContent: false,

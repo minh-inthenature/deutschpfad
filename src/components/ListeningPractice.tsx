@@ -1,3 +1,7 @@
+import { AnswerBurst } from './ui/AnswerBurst';
+import { SessionProgress } from './ui/SessionProgress';
+import { TactileButton } from './ui/TactileButton';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
 import { InteractiveSentence } from './InteractiveSentence';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -83,6 +87,9 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
 
   // Diktat state
+  const diktatFeedback = useAnswerFeedback();
+  const recognitionFeedback = useAnswerFeedback();
+  const dialogueFeedback = useAnswerFeedback();
   const [diktatIndex, setDiktatIndex] = useState(0);
   const [diktatUseSentence, setDiktatUseSentence] = useState(false);
   const [diktatInput, setDiktatInput] = useState('');
@@ -222,6 +229,7 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
       cleanActual.toLowerCase() === cleanExpected.toLowerCase();
 
     setDiktatResult(isExact ? 'correct' : 'wrong');
+    diktatFeedback.giveAnswerFeedback(isExact);
 
     if (currentDiktat.id) {
       if (isExact) {
@@ -279,6 +287,7 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
           });
         }
       }
+      recognitionFeedback.giveAnswerFeedback(ok);
       await recordStudyActivity({ reviewsCompleted: 1 });
     }
   };
@@ -475,34 +484,36 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
               </div>
 
               {diktatResult === 'idle' ? (
-                <button
+                <TactileButton
                   type="submit"
                   disabled={!diktatInput.trim()}
                   className="rounded-xl bg-blue-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-blue-900 disabled:opacity-50"
                 >
                   Check
-                </button>
+                </TactileButton>
               ) : (
-                <button
+                <TactileButton
                   type="button"
                   onClick={handleNextDiktat}
                   className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs"
                 >
                   Next
                   <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                </TactileButton>
               )}
             </div>
           </form>
 
           {diktatResult !== 'idle' && (
             <div
+              data-answer-motion={diktatResult}
               className={`rounded-2xl border p-3.5 ${
                 diktatResult === 'correct'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
                   : 'border-red-200 bg-red-50 text-red-950'
               }`}
             >
+              {diktatResult === 'correct' && <AnswerBurst />}
               <div className="flex items-center gap-2 text-xs font-bold">
                 {diktatResult === 'correct' ? (
                   <>
@@ -555,14 +566,14 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
               {currentRecNoun.level} · Listen &amp; Identify
             </span>
             {recognitionDone && (
-              <button
+              <TactileButton
                 type="button"
                 onClick={handleNextRec}
                 className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white"
               >
                 Next
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </TactileButton>
             )}
           </div>
 
@@ -577,11 +588,12 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                 const showFeedback = Boolean(pickedArticle);
                 const isCorrect = currentRecNoun.article === art;
                 return (
-                  <button
+                  <TactileButton
                     key={art}
                     type="button"
                     disabled={Boolean(pickedArticle)}
                     onClick={() => void handlePickRecognition(art, null)}
+                    answerOutcome={selected ? isCorrect ? 'correct' : 'wrong' : undefined}
                     className={`rounded-2xl border py-2.5 text-sm font-extrabold transition ${
                       showFeedback && isCorrect
                         ? style.solid
@@ -591,7 +603,7 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                     }`}
                   >
                     {art}
-                  </button>
+                  </TactileButton>
                 );
               })}
             </div>
@@ -607,11 +619,12 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                 const showFeedback = Boolean(pickedMeaning);
                 const isCorrect = opt === currentRecNoun.meaning;
                 return (
-                  <button
+                  <TactileButton
                     key={opt}
                     type="button"
                     disabled={Boolean(pickedMeaning)}
                     onClick={() => void handlePickRecognition(null, opt)}
+                    answerOutcome={selected ? isCorrect ? 'correct' : 'wrong' : undefined}
                     className={`rounded-2xl border px-4 py-2.5 text-left text-xs font-bold transition ${
                       showFeedback && isCorrect
                         ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
@@ -621,7 +634,7 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                     }`}
                   >
                     {opt}
-                  </button>
+                  </TactileButton>
                 );
               })}
             </div>
@@ -741,6 +754,10 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
             )}
           </div>
 
+          <SessionProgress
+            percent={100 * Object.keys(dialogueAnswers).length / Math.max(1, currentLesson.questions.length)}
+            combo={dialogueFeedback.comboCount}
+          />
           {/* 2 Comprehension Questions */}
           <div className="space-y-3">
             {currentLesson.questions.map((q, qIdx) => {
@@ -756,11 +773,13 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                       const isCorrect = oIdx === q.correctIndex;
                       const isPicked = picked === oIdx;
                       return (
-                        <button
+                        <TactileButton
                           key={oIdx}
                           type="button"
                           disabled={answered}
+                          answerOutcome={isPicked ? isCorrect ? 'correct' : 'wrong' : undefined}
                           onClick={() => {
+                            dialogueFeedback.giveAnswerFeedback(isCorrect);
                             setDialogueAnswers((prev) => ({ ...prev, [qIdx]: oIdx }));
                             void recordStudyActivity({ reviewsCompleted: 1 });
                           }}
@@ -773,7 +792,7 @@ export const ListeningPractice: React.FC<ListeningPracticeProps> = ({
                           }`}
                         >
                           {opt}
-                        </button>
+                        </TactileButton>
                       );
                     })}
                   </div>

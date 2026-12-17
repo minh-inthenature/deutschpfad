@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Trees } from 'lucide-react';
+import { Moon, Sun, Trees } from 'lucide-react';
 import { NEXT_THEME, THEME_NAMES, useTheme } from '../context/ThemeContext';
 
 export const SpiderMaskMiniIcon: React.FC<{ className?: string }> = ({
@@ -51,6 +51,8 @@ export const ThemeToggleButton: React.FC = () => {
         <SpiderMaskMiniIcon className="h-4 w-4" />
       ) : theme === 'warm-forest' ? (
         <Trees className="h-4 w-4" />
+      ) : theme === 'dark' ? (
+        <Moon className="h-4 w-4" />
       ) : (
         <Sun className="h-4 w-4" />
       )}

@@ -1,3 +1,5 @@
+import { AnswerBurst } from './ui/AnswerBurst';
+import { TactileButton } from './ui/TactileButton';
 import { InteractiveGrammarPrompt } from './InteractiveGrammarPrompt';
 import { InteractiveSentence } from './InteractiveSentence';
 import React, { useEffect, useRef, useState } from 'react';
@@ -38,7 +40,9 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
   const [mcqChoice, setMcqChoice] = useState<string | null>(null);
   const [clozeValue, setClozeValue] = useState('');
   const [reorderPicked, setReorderPicked] = useState<number[]>([]);
+  const submissionStarted = useRef(false);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
   const [mistakeId, setMistakeId] = useState<number | null>(null);
   const clozeInputRef = useRef<HTMLInputElement | null>(null);
@@ -49,6 +53,7 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
     setMcqChoice(null);
     setClozeValue('');
     setReorderPicked([]);
+    submissionStarted.current = false;
     setSubmitted(false);
     setIsCorrect(false);
     setMistakeId(null);
@@ -80,7 +85,8 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
         reorderPicked.length === question.words!.length));
 
   const handleCheck = async () => {
-    if (submitted || !canSubmit) return;
+    if (submissionStarted.current || !canSubmit) return;
+    submissionStarted.current = true;
 
     let right = false;
     let wrongAnswerLabel = '';
@@ -103,9 +109,12 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
     setSubmitted(true);
     setIsCorrect(right);
 
-    const resId = await onSubmitAnswer({ isCorrect: right, wrongAnswerLabel });
-    if (!right && typeof resId === 'number') {
-      setMistakeId(resId);
+    setSaving(true);
+    try {
+      const resId = await onSubmitAnswer({ isCorrect: right, wrongAnswerLabel });
+      if (!right && typeof resId === 'number') setMistakeId(resId);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -150,16 +159,17 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                 stateAttr = 'selected';
               }
               return (
-                <button
+                <TactileButton
                   key={opt}
                   type="button"
                   disabled={submitted}
                   onClick={() => setMcqChoice(opt)}
                   data-state={stateAttr}
-                  className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition active:scale-[0.99]"
+                  answerOutcome={submitted && mcqChoice === opt ? isCorrect ? 'correct' : 'wrong' : undefined}
+                  className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition"
                 >
                   {opt}
-                </button>
+                </TactileButton>
               );
             })}
           </div>
@@ -209,14 +219,14 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold sv-text-muted">Tap words in order</span>
               {!submitted && reorderPicked.length > 0 && (
-                <button
+                <TactileButton
                   type="button"
                   onClick={() => setReorderPicked([])}
                   className="inline-flex items-center gap-1 text-[11px] font-bold sv-text-muted"
                 >
                   <RotateCcw className="h-3 w-3" />
                   Clear
-                </button>
+                </TactileButton>
               )}
             </div>
             <div className="sv-surface-inset min-h-[56px] rounded-2xl p-3">
@@ -231,17 +241,17 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                       <InteractiveSentence text={reorderPicked.map((idx) => question.words![idx]).join(' ')} />
                     </span>
                   ) : reorderPicked.map((wIdx, pos) => (
-                    <button
+                    <TactileButton
                       key={`${wIdx}-${pos}`}
                       type="button"
                       disabled={submitted}
                       onClick={() =>
                         setReorderPicked((prev) => prev.filter((_, p) => p !== pos))
                       }
-                      className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold active:scale-95"
+                      className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold"
                     >
                       {question.words![wIdx]}
-                    </button>
+                    </TactileButton>
                   ))}
                 </div>
               )}
@@ -250,17 +260,17 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
               {question.words.map((w, idx) => {
                 const used = reorderPicked.includes(idx);
                 return (
-                  <button
+                  <TactileButton
                     key={`${w}-${idx}`}
                     type="button"
                     disabled={submitted || used}
                     onClick={() => setReorderPicked((prev) => [...prev, idx])}
-                    className={`rounded-xl px-3 py-2 text-sm font-semibold transition active:scale-95 ${
+                    className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
                       used ? 'opacity-30 sv-surface-inset' : 'sv-pill-btn'
                     }`}
                   >
                     {w}
-                  </button>
+                  </TactileButton>
                 );
               })}
             </div>
@@ -270,8 +280,10 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
         {submitted && (
           <div
             data-correct={isCorrect ? 'true' : 'false'}
+            data-answer-motion={qType === 'mcq' ? undefined : isCorrect ? 'correct' : 'wrong'}
             className="sv-quiz-feedback mt-4 rounded-2xl p-3.5 text-xs leading-relaxed"
           >
+            {qType !== 'mcq' && isCorrect && <AnswerBurst />}
             <div className="flex items-center justify-between gap-2 font-extrabold">
               <span className="flex items-center gap-1.5">
                 {isCorrect ? (
@@ -303,23 +315,24 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
       </div>
 
       {!submitted ? (
-        <button
+        <TactileButton
           type="button"
           disabled={!canSubmit}
           onClick={() => void handleCheck()}
-          className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition active:scale-[0.98] disabled:opacity-40"
+          className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition disabled:opacity-40"
         >
           Check Answer
-        </button>
+        </TactileButton>
       ) : (
         onNext && (
-          <button
+          <TactileButton
             type="button"
             onClick={onNext}
-            className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition active:scale-[0.98]"
+            disabled={saving}
+            className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition"
           >
             {nextLabel}
-          </button>
+          </TactileButton>
         )
       )}
     </div>

@@ -1,0 +1,268 @@
+.learn-card-stack {
+  overflow-x: clip;
+  overflow-clip-margin: 6px;
+}
+
+.learn-peek-card {
+  position: absolute;
+  inset: 0 5% 0;
+  border: 1px solid var(--sv-card-border);
+  border-radius: 1.5rem;
+  background: var(--sv-card-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 9%);
+  pointer-events: none;
+}
+
+.learn-card-stack[data-peek-count="2"] .learn-peek-card[data-depth="1"] {
+  bottom: 7px;
+}
+
+.learn-peek-card[data-depth="2"] {
+  inset: 0 10% 0;
+  background: var(--sv-inset-bg);
+}
+
+.learn-swipe-card {
+  touch-action: pan-y pinch-zoom;
+  transform: translateX(var(--drag-offset, 0px)) rotate(var(--drag-rotate, 0deg));
+  transition: transform 240ms cubic-bezier(.22, 1.22, .4, 1);
+}
+
+.learn-swipe-card[data-dragging] {
+  transition: none;
+}
+
+.learn-swipe-card[data-leaving] {
+  pointer-events: none;
+  transition: transform 160ms ease-in;
+}
+
+.learn-swipe-overlay {
+  pointer-events: none;
+  background: color-mix(in srgb, var(--sv-text-muted) 12%, transparent);
+}
+
+.learn-swipe-overlay span {
+  background: var(--sv-inset-bg);
+  color: var(--sv-text-main);
+  box-shadow: 0 0 0 1px var(--sv-card-border);
+}
+
+.learn-swipe-overlay[data-direction="right"] {
+  background: color-mix(in srgb, var(--color-emerald-500) 18%, transparent);
+}
+
+.learn-swipe-overlay[data-direction="right"] span {
+  background: var(--color-emerald-50);
+  color: var(--color-emerald-800);
+}
+
+.session-progress-track {
+  background: var(--study-progress-track);
+}
+
+.session-progress-fill {
+  position: relative;
+  overflow: hidden;
+  background: var(--sv-primary-bg);
+  transform-origin: left center;
+}
+
+.session-progress-fill::before {
+  position: absolute;
+  inset: 1px 3px auto;
+  height: 2px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 34%);
+  content: '';
+}
+
+.session-progress[data-combo] .session-progress-track {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--streak-accent) 22%, transparent);
+}
+
+.session-progress[data-combo] .session-progress-fill {
+  background: var(--streak-completed);
+}
+
+.session-combo {
+  background: var(--streak-soft);
+  color: var(--streak-accent);
+}
+
+[data-answer-motion] {
+  position: relative;
+}
+
+.answer-burst {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.answer-burst svg,
+.celebration-confetti svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  overflow: visible;
+  fill: var(--streak-completed);
+  opacity: 0;
+}
+
+.answer-burst svg:nth-child(2n),
+.celebration-confetti svg:nth-child(3n) {
+  fill: var(--study-words-fill);
+}
+
+.celebration-screen {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--streak-surface);
+  color: var(--streak-text);
+}
+
+.celebration-content {
+  min-height: 100%;
+  padding-top: max(2rem, var(--safe-top));
+  padding-bottom: max(2rem, var(--safe-bottom));
+}
+
+.celebration-hero,
+.celebration-streak {
+  background: var(--streak-soft);
+  color: var(--streak-accent);
+}
+
+.celebration-stat {
+  background: var(--streak-inset);
+  border-color: var(--streak-border);
+}
+
+.celebration-muted {
+  color: var(--streak-muted);
+}
+
+.celebration-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.celebration-confetti svg:nth-child(3n + 1) {
+  fill: var(--streak-flame-base);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .learn-card-stack {
+    animation: learn-card-enter 210ms ease-out both;
+  }
+
+  .session-progress-fill {
+    transition: transform 270ms ease-out;
+    will-change: transform;
+  }
+
+  .learn-swipe-card:is([data-dragging], [data-leaving]) {
+    will-change: transform;
+  }
+
+  .session-combo {
+    animation: answer-pop 310ms ease-out;
+  }
+
+  [data-answer-motion="correct"] {
+    animation: answer-pop 290ms ease-out;
+  }
+
+  [data-answer-motion="wrong"] {
+    animation: answer-shake 280ms ease-out;
+  }
+
+  .answer-burst svg {
+    animation: answer-particle 400ms ease-out both;
+  }
+
+  .celebration-confetti svg {
+    animation: celebration-particle 720ms cubic-bezier(.15, .65, .37, 1) both;
+  }
+
+  .celebration-flame {
+    animation: answer-pop 420ms ease-out 2;
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--streak-accent) 45%, transparent));
+  }
+
+  .celebration-streak-flip {
+    animation: streak-counter-flip 520ms ease-out both;
+  }
+
+  .celebration-old-streak {
+    animation: streak-counter-out 270ms ease-in both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learn-swipe-card,
+  .learn-swipe-card[data-leaving] {
+    transform: none;
+    transition: none;
+  }
+
+  .answer-burst,
+  .celebration-confetti,
+  .celebration-old-streak {
+    display: none;
+  }
+}
+
+@keyframes answer-pop {
+  0%, 100% { scale: 1; }
+  42% { scale: 1.04; }
+  70% { scale: .99; }
+}
+
+@keyframes learn-card-enter {
+  from { opacity: .84; scale: .985; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes answer-shake {
+  0%, 100% { translate: 0; }
+  17% { translate: -8px; }
+  35% { translate: 8px; }
+  53% { translate: -6px; }
+  71% { translate: 6px; }
+}
+
+@keyframes answer-particle {
+  0% { transform: scale(.45); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(var(--particle-x), var(--particle-y)) scale(.65); opacity: 0; }
+}
+
+@keyframes celebration-particle {
+  0% { transform: scale(.4); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(var(--confetti-x), var(--confetti-y)) rotate(var(--confetti-turn)); opacity: 0; }
+}
+
+@keyframes streak-counter-flip {
+  0%, 45% { transform: rotateX(-85deg); opacity: 0; }
+  100% { transform: rotateX(0deg); opacity: 1; }
+}
+
+@keyframes streak-counter-out {
+  to { transform: rotateX(85deg); opacity: 0; }
+}

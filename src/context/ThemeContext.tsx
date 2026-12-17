@@ -2,24 +2,27 @@ import React, { createContext, useCallback, useContext, useLayoutEffect, useStat
 import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
-export type ThemeMode = 'polished' | 'spiderverse' | 'warm-forest';
+export type ThemeMode = 'polished' | 'dark' | 'spiderverse' | 'warm-forest';
 
 export const THEME_NAMES: Record<ThemeMode, string> = {
   polished: 'Polished',
+  dark: 'Dark',
   spiderverse: 'Spider-Verse Dark',
   'warm-forest': 'Warm Forest',
 };
 
 export const NEXT_THEME: Record<ThemeMode, ThemeMode> = {
-  polished: 'spiderverse',
+  polished: 'dark',
+  dark: 'spiderverse',
   spiderverse: 'warm-forest',
   'warm-forest': 'polished',
 };
 
 const THEME_BAR_COLOR: Record<ThemeMode, string> = {
   polished: '#FAF8F5',
+  dark: '#14171D',
   spiderverse: '#050505',
-  'warm-forest': '#111916',
+  'warm-forest': '#0C1411',
 };
 
 const THEME_STORAGE_KEY = 'deutschpfad_theme_mode';
@@ -27,7 +30,7 @@ const THEME_STORAGE_KEY = 'deutschpfad_theme_mode';
 export function getSavedThemeMode(): ThemeMode {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    return raw === 'spiderverse' || raw === 'warm-forest' ? raw : 'polished';
+    return raw === 'dark' || raw === 'spiderverse' || raw === 'warm-forest' ? raw : 'polished';
   } catch {
     return 'polished';
   }

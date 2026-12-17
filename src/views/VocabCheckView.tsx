@@ -1,3 +1,9 @@
+import { TactileButton } from '../components/ui/TactileButton';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
+import { tapFeedback } from '../utils/feedback';
+import { CelebrationScreen } from '../components/CelebrationScreen';
+import { SessionProgress } from '../components/ui/SessionProgress';
+import { AnswerBurst } from '../components/ui/AnswerBurst';
 import { InteractiveSentence } from '../components/InteractiveSentence';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -203,6 +209,8 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   onGoToGrammar,
 }) => {
   const studyTabActive = useBackNavigationScope();
+  const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo, correctCount, answerCount } = useAnswerFeedback();
+  const [showCelebration, setShowCelebration] = useState(false);
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
   const grammarProgress = useLiveQuery(() => db.grammarProgress.toArray(), []);
   const activeMistakes = useLiveQuery(
@@ -240,6 +248,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     total: number;
     right: number;
     done: number;
+    combo: number;
   } | null>(null);
 
   // Per-chapter Grammar SRS tracker inside unified Test Arena
@@ -249,6 +258,8 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
   // Recall Flip state
   const [flipped, setFlipped] = useState(false);
+  const [selectedRating, setSelectedRating] = useState<ReviewRating | null>(null);
+  const ratingAttempt = useRef<symbol | null>(null);
   const [flipAudioOnly, setFlipAudioOnly] = useState(false);
   const [lastAgainMistake, setLastAgainMistake] = useState<{
     id: number;
@@ -261,6 +272,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   const autoAdvanceTimerRef = useRef<number | null>(null);
 
   // Article Tap state
+  const reviewSubmissionStarted = useRef(false);
   const [articlePick, setArticlePick] = useState<GermanArticle | null>(null);
   const [articleMistakeId, setArticleMistakeId] = useState<number | null>(null);
 
@@ -280,7 +292,10 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       autoAdvanceTimerRef.current = null;
     }
     setPendingFailurePrompt(null);
+    ratingAttempt.current = null;
+    setSelectedRating(null);
     setFlipped(false);
+    reviewSubmissionStarted.current = false;
     setArticlePick(null);
     setArticleMistakeId(null);
     setSpellInput('');
@@ -289,6 +304,8 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   };
 
   const resetSessionCounters = () => {
+    resetAnswerFeedback();
+    setShowCelebration(false);
     setRound(null);
     setIndex(0);
     setSessionReviews(0);
@@ -614,8 +631,14 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   useBackHandler(arenaMode !== null && cefrMenuOpen, () => setCefrMenuOpen(false));
 
   const advanceCard = () => {
+    if (isCoreArena(arenaMode) && index + 1 === activeDeck.length) setShowCelebration(true);
     setIndex((i) => i + 1);
     resetPerCardState();
+  };
+
+  const flipCard = () => {
+    tapFeedback();
+    setFlipped((f) => !f);
   };
 
   // ==================== GRAMMAR SUBMISSION HANDLER ====================
@@ -624,6 +647,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     isCorrect: boolean,
     wrongAnswerLabel: string,
   ): Promise<number | null> => {
+    giveAnswerFeedback(isCorrect);
 
     let createdMistakeId: number | null = null;
     if (isCorrect) {
@@ -696,6 +720,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     cloze: ContextClozeData,
     result: { isCorrect: boolean; userAnswer: string },
   ): Promise<number | null> => {
+    giveAnswerFeedback(result.isCorrect);
     const card = cloze.vocab;
     const isRealVocab = typeof card.id === 'number' && card.id > 0;
 
@@ -775,7 +800,20 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   };
 
   const handleFlipRate = async (rating: ReviewRating) => {
-    if (!currentCard?.id || pendingFailurePrompt) return;
+    if (!currentCard?.id || pendingFailurePrompt || ratingAttempt.current) return;
+    const attempt = Symbol();
+    ratingAttempt.current = attempt;
+    const ratedAt = performance.now();
+    const finishRating = () => {
+      if (ratingAttempt.current !== attempt) return;
+      const motionTime = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260;
+      autoAdvanceTimerRef.current = window.setTimeout(() => {
+        autoAdvanceTimerRef.current = null;
+        if (ratingAttempt.current === attempt) advanceCard();
+      }, Math.max(0, motionTime - (performance.now() - ratedAt)));
+    };
+    setSelectedRating(rating);
+    giveAnswerFeedback(rating !== 'again');
     const wasNew = currentCard.status === 'new';
     const sm2 = computeSm2Update(currentCard, rating);
     const itemTitle = formatWordWithArticle(currentCard.article, currentCard.german);
@@ -788,6 +826,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       minutesStudied: (sessionReviews + 1) % 4 === 0 ? 1 : 0,
     });
 
+    if (ratingAttempt.current !== attempt) return;
     setSessionReviews((n) => n + 1);
     if (rating !== 'again') setSessionCorrect((n) => n + 1);
 
@@ -813,7 +852,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         });
         setLastAgainMistake({ id: mId, label: itemTitle });
       }
-      advanceCard();
+      finishRating();
       return;
     }
 
@@ -835,15 +874,17 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         mistakeType: 'Both',
       });
     }
-    advanceCard();
+    finishRating();
   };
 
   // ==================== ARTICLE TAP HANDLER ====================
   const handleArticleTap = async (chosen: GermanArticle) => {
-    if (!currentCard?.id || articlePick !== null) return;
+    if (!currentCard?.id || reviewSubmissionStarted.current) return;
+    reviewSubmissionStarted.current = true;
     setArticlePick(chosen);
 
     const isCorrect = chosen === currentCard.article;
+    giveAnswerFeedback(isCorrect);
     const wasNew = currentCard.status === 'new';
     const sm2 = computeSm2Update(currentCard, isCorrect ? 'good' : 'again');
     const itemTitle = formatWordWithArticle(currentCard.article, currentCard.german);
@@ -896,7 +937,8 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
   const handleCheckSpelling = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentCard?.id || spellResult !== 'idle' || !spellInput.trim()) return;
+    if (!currentCard?.id || reviewSubmissionStarted.current || !spellInput.trim()) return;
+    reviewSubmissionStarted.current = true;
 
     const cleaned = spellInput.trim().toLowerCase();
     const targetBare = currentCard.german.trim().toLowerCase();
@@ -906,6 +948,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     const isCorrect = cleaned === targetBare || cleaned === targetFull;
 
     setSpellResult(isCorrect ? 'correct' : 'wrong');
+    giveAnswerFeedback(isCorrect);
 
     const wasNew = currentCard.status === 'new';
     const sm2 = computeSm2Update(currentCard, isCorrect ? 'good' : 'again');
@@ -1346,12 +1389,8 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         </div>
       )}
 
-      {/* Thin Progress Bar */}
-      <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full sv-surface-inset">
-        <div
-          className="sv-progress-fill h-full w-full origin-left rounded-full transition-transform duration-200 motion-reduce:transition-none"
-          style={{ transform: `scaleX(${topProgressPct / 100})` }}
-        />
+      <div className="mb-2">
+        <SessionProgress percent={topProgressPct} combo={trainerProgress?.combo ?? comboCount} />
       </div>
 
       {/* Subtle status cue if extra practice */}
@@ -1434,11 +1473,11 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => setFlipped((f) => !f)}
+            onClick={flipCard}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFlipped((f) => !f);
+                flipCard();
               }
             }}
             className="cursor-pointer rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition active:scale-[0.99]"
@@ -1597,13 +1636,13 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           </div>
 
           {!flipped ? (
-            <button
+            <TactileButton
               type="button"
               onClick={() => setFlipped(true)}
-              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
             >
               Reveal Answer
-            </button>
+            </TactileButton>
           ) : (
             <div className="space-y-2">
               {pendingFailurePrompt && (
@@ -1670,17 +1709,19 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                   ).map(({ rating, label, cls }) => {
                     const preview = computeSm2Update(currentCard, rating, previewNow);
                     return (
-                      <button
+                      <TactileButton
                         key={rating}
                         type="button"
+                        disabled={selectedRating !== null}
                         onClick={() => void handleFlipRate(rating)}
-                        className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-1 py-2.5 text-center transition active:scale-95 ${cls}`}
+                        answerOutcome={selectedRating === rating ? rating === 'again' ? 'wrong' : 'correct' : undefined}
+                        className={`flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-1 py-2.5 text-center transition ${cls}`}
                       >
                         <span className="text-xs font-extrabold">{label}</span>
                         <span className="mt-0.5 text-[10px] font-semibold opacity-80">
                           {formatIntervalLabel(preview.intervalDays, preview.nextReviewAt, previewNow)}
                         </span>
-                      </button>
+                      </TactileButton>
                     );
                   });
                 })()}
@@ -1770,28 +1811,29 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                   },
                 ] as const
               ).map(({ art, label, sub, cls }) => (
-                <button
+                <TactileButton
                   key={art}
                   type="button"
                   disabled={articlePick !== null}
                   onClick={() => void handleArticleTap(art)}
-                  className={`flex flex-col items-center justify-center rounded-2xl border py-4 shadow-xs transition active:scale-95 disabled:opacity-55 ${cls}`}
+                  answerOutcome={articlePick === art ? art === currentCard.article ? 'correct' : 'wrong' : undefined}
+                  className={`flex flex-col items-center justify-center rounded-2xl border py-4 shadow-xs transition disabled:opacity-55 ${cls}`}
                 >
                   <span className="text-lg font-extrabold leading-none">{label}</span>
                   <span className="mt-1 text-[10px] font-semibold opacity-85">{sub}</span>
-                </button>
+                </TactileButton>
               ))}
             </div>
           </div>
 
           {articlePick !== null && (
-            <button
+            <TactileButton
               type="button"
               onClick={advanceCard}
-              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
             >
               Next Noun
-            </button>
+            </TactileButton>
           )}
         </div>
       )}
@@ -1863,12 +1905,14 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
 
             {spellResult !== 'idle' && (
               <div
+                data-answer-motion={spellResult}
                 className={`mt-4 rounded-2xl border p-3.5 text-sm font-bold ${
                   spellResult === 'correct'
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                     : 'border-red-200 bg-red-50 text-red-900'
                 }`}
               >
+                {spellResult === 'correct' && <AnswerBurst />}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     {spellResult === 'correct' ? (
@@ -1899,21 +1943,21 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
           </div>
 
           {spellResult === 'idle' ? (
-            <button
+            <TactileButton
               type="submit"
               disabled={!spellInput.trim()}
-              className="w-full rounded-2xl bg-blue-700 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] disabled:bg-stone-300"
+              className="w-full rounded-2xl bg-blue-700 py-4 text-sm font-bold text-white shadow-xs transition disabled:bg-stone-300"
             >
               Check Spelling
-            </button>
+            </TactileButton>
           ) : (
-            <button
+            <TactileButton
               type="button"
               onClick={advanceCard}
-              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
             >
               Next Word
-            </button>
+            </TactileButton>
           )}
         </form>
       )}
@@ -1969,6 +2013,18 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {showCelebration && answerCount > 0 && (
+        <CelebrationScreen
+          title={arenaMode === 'mixed' || arenaMode === 'flip' ? 'Review complete!' : 'Test complete!'}
+          correct={correctCount}
+          answered={answerCount}
+          itemLabel={arenaMode === 'mixed' || arenaMode === 'grammar' ? 'Items Reviewed' : 'Words Reviewed'}
+          itemCount={answerCount}
+          bestCombo={bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
       )}
 
       <CardEditSheet

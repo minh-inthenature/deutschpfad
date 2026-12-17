@@ -409,21 +409,21 @@ export async function recordStudyActivity(deltas: {
   const today = getTodayDateString();
   await db.transaction('rw', db.studyLogs, async () => {
     const existing = await db.studyLogs.get(today);
+    const totals = {
+      minutesStudied: (existing?.minutesStudied ?? 0) + (deltas.minutesStudied ?? 0),
+      wordsLearned: (existing?.wordsLearned ?? 0) + (deltas.wordsLearned ?? 0),
+      reviewsCompleted: (existing?.reviewsCompleted ?? 0) + (deltas.reviewsCompleted ?? 0),
+    };
     if (existing) {
-      await db.studyLogs.update(today, {
-        minutesStudied: existing.minutesStudied + (deltas.minutesStudied ?? 0),
-        wordsLearned: existing.wordsLearned + (deltas.wordsLearned ?? 0),
-        reviewsCompleted: existing.reviewsCompleted + (deltas.reviewsCompleted ?? 0),
-      });
+      await db.studyLogs.update(today, totals);
     } else {
-      await db.studyLogs.add({
-        date: today,
-        minutesStudied: deltas.minutesStudied ?? 0,
-        wordsLearned: deltas.wordsLearned ?? 0,
-        reviewsCompleted: deltas.reviewsCompleted ?? 0,
-      });
+      await db.studyLogs.add({ date: today, ...totals });
     }
   });
+}
+
+export function hasStudyActivity(log: Pick<StudyLog, 'minutesStudied' | 'wordsLearned' | 'reviewsCompleted'>): boolean {
+  return log.minutesStudied > 0 || log.wordsLearned > 0 || log.reviewsCompleted > 0;
 }
 
 /**

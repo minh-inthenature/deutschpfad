@@ -1,3 +1,6 @@
+import { TactileButton } from '../ui/TactileButton';
+import { CelebrationScreen } from '../CelebrationScreen';
+import { useAnswerFeedback } from '../../hooks/useAnswerFeedback';
 import { InteractiveSentence } from '../InteractiveSentence';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -33,6 +36,7 @@ interface CaseBlitzDrillProps {
     total: number;
     right: number;
     done: number;
+    combo: number;
   }) => void;
 }
 
@@ -45,6 +49,8 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
     externalLevelFilter && externalLevelFilter !== 'A0' ? externalLevelFilter : 'ALL',
   );
   const [index, setIndex] = useState(0);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo } = useAnswerFeedback();
   const [picked, setPicked] = useState<string | null>(null);
   const [mistakeId, setMistakeId] = useState<number | null>(null);
   const [score, setScore] = useState({ right: 0, total: 0, streak: 0 });
@@ -66,6 +72,8 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
     setMistakeId(null);
     setAiCaseResult(null);
     setCheckingAiCase(false);
+    resetAnswerFeedback();
+    setShowCelebration(false);
     setScore({ right: 0, total: 0, streak: 0 });
   };
 
@@ -83,8 +91,9 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
       total: pool.length,
       right: score.right,
       done: score.total,
+      combo: comboCount,
     });
-  }, [index, pool.length, score.right, score.total, onProgressChange]);
+  }, [index, pool.length, score.right, score.total, comboCount, onProgressChange]);
 
   const sentence = item ? `${item.sentenceBefore} ${item.answer} ${item.sentenceAfter}`.trim() : '';
 
@@ -93,6 +102,7 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
     setPicked(choice);
     setAiCaseResult(null);
     const isRight = choice === item.answer;
+    giveAnswerFeedback(isRight);
     const itemTitle = `${item.sentenceBefore} ___ ${item.sentenceAfter}`.trim();
 
     if (isRight) {
@@ -162,6 +172,7 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
   };
 
   const handleNext = () => {
+    if (index + 1 === pool.length) setShowCelebration(true);
     setPicked(null);
     setMistakeId(null);
     setAiCaseResult(null);
@@ -175,6 +186,8 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
     setMistakeId(null);
     setAiCaseResult(null);
     setCheckingAiCase(false);
+    resetAnswerFeedback();
+    setShowCelebration(false);
     setScore({ right: 0, total: 0, streak: 0 });
   };
 
@@ -307,15 +320,16 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
                 }
 
                 return (
-                  <button
+                  <TactileButton
                     key={opt}
                     type="button"
                     disabled={picked !== null}
                     onClick={() => void handlePick(opt)}
-                    className={`rounded-2xl border py-3.5 text-base font-extrabold shadow-2xs transition active:scale-95 ${cls}`}
+                    answerOutcome={picked === opt ? opt === item.answer ? 'correct' : 'wrong' : undefined}
+                    className={`rounded-2xl border py-3.5 text-base font-extrabold shadow-2xs transition ${cls}`}
                   >
                     {opt}
-                  </button>
+                  </TactileButton>
                 );
               })}
             </div>
@@ -383,13 +397,13 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
           </div>
 
           {picked !== null && (
-            <button
+            <TactileButton
               type="button"
               onClick={handleNext}
-              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+              className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
             >
               Next Sentence
-            </button>
+            </TactileButton>
           )}
         </>
       ) : (
@@ -413,6 +427,17 @@ export const CaseBlitzDrill: React.FC<CaseBlitzDrillProps> = ({
             Run Blitz Again
           </button>
         </div>
+      )}
+      {showCelebration && (
+        <CelebrationScreen
+          title="Case Blitz complete!"
+          correct={score.right}
+          answered={score.total}
+          itemLabel="Questions Answered"
+          itemCount={score.total}
+          bestCombo={bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
       )}
     </div>
   );

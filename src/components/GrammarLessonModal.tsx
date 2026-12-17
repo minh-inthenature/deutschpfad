@@ -1,3 +1,8 @@
+import { TactileButton } from './ui/TactileButton';
+import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
+import { CelebrationScreen } from './CelebrationScreen';
+import { SessionProgress } from './ui/SessionProgress';
+import { AnswerBurst } from './ui/AnswerBurst';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../context/BackNavigationContext';
@@ -304,6 +309,9 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
   onSelectChapter,
   onOpenReference,
 }) => {
+  const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo } = useAnswerFeedback();
+  const [showCelebration, setShowCelebration] = useState(false);
+  const finishingTest = useRef(false);
   const [lessonTab, setLessonTab] = useState<'rules' | 'test'>('rules');
   useBackHandler(Boolean(chapter), onClose);
   const [isCompactHeader, setIsCompactHeader] = useState(false);
@@ -336,6 +344,7 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
 
   // Reset scroll & test state whenever chapter switches
   useEffect(() => {
+    resetAnswerFeedback();
     setLessonTab('rules');
     setIsCompactHeader(false);
     setQIndex(0);
@@ -343,12 +352,13 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
     setMissedIds([]);
     setSubmitted(false);
     setIsCorrect(false);
+    setShowCelebration(false);
     setFinished(false);
     setMcqChoice(null);
     setClozeValue('');
     setReorderPicked([]);
     scrollContainerRef.current?.scrollTo({ top: 0 });
-  }, [chapter.id]);
+  }, [chapter.id, resetAnswerFeedback]);
 
   // Reset scroll cleanly when switching Rules <-> Mastery Test
   useEffect(() => {
@@ -374,9 +384,11 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
   };
 
   const startMasteryTest = () => {
+    resetAnswerFeedback();
     setQIndex(0);
     setCorrectCount(0);
     setMissedIds([]);
+    setShowCelebration(false);
     setFinished(false);
     resetQuestionInputs();
     setLessonTab('test');
@@ -422,6 +434,7 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
 
     setSubmitted(true);
     setIsCorrect(right);
+    giveAnswerFeedback(right);
 
     if (right) {
       setCorrectCount((c) => c + 1);
@@ -455,12 +468,19 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
       return;
     }
 
-    await recordGrammarMasteryResult(chapter.id, finalScore, missedIds);
-    await recordStudyActivity({
-      minutesStudied: Math.max(3, Math.round(chapter.readingMinutes / 2)),
-      reviewsCompleted: totalQ,
-    });
-    setFinished(true);
+    if (finishingTest.current) return;
+    finishingTest.current = true;
+    try {
+      await recordGrammarMasteryResult(chapter.id, finalScore, missedIds);
+      await recordStudyActivity({
+        minutesStudied: Math.max(3, Math.round(chapter.readingMinutes / 2)),
+        reviewsCompleted: totalQ,
+      });
+      setFinished(true);
+      setShowCelebration(true);
+    } finally {
+      finishingTest.current = false;
+    }
   };
 
   const canSubmit =
@@ -800,14 +820,14 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                   {isStudied ? 'Chapter Studied ✓' : 'Mark Chapter Studied'}
                 </button>
 
-                <button
+                <TactileButton
                   type="button"
                   onClick={startMasteryTest}
-                  className="sv-primary-cta flex items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-extrabold shadow-xs transition active:scale-[0.98]"
+                  className="sv-primary-cta flex items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-extrabold shadow-xs transition"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Start {totalQ}-Question Mastery Test
-                </button>
+                </TactileButton>
               </div>
             </div>
           )}
@@ -824,14 +844,7 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                 </span>
               </div>
 
-              <div className="sv-surface-inset h-1.5 w-full overflow-hidden rounded-full">
-                <div
-                  className="sv-progress-fill h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${((qIndex + (submitted ? 1 : 0)) / totalQ) * 100}%`,
-                  }}
-                />
-              </div>
+              <SessionProgress percent={100 * (qIndex + Number(submitted)) / Math.max(1, totalQ)} combo={comboCount} />
 
               <div className="sv-surface-card rounded-3xl p-5 shadow-xs">
                 <p className="text-sm font-bold leading-snug sv-text-main">
@@ -850,16 +863,17 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                         stateAttr = 'selected';
                       }
                       return (
-                        <button
+                        <TactileButton
                           key={opt}
                           type="button"
                           disabled={submitted}
                           onClick={() => setMcqChoice(opt)}
                           data-state={stateAttr}
-                          className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition active:scale-[0.99]"
+                          answerOutcome={submitted && mcqChoice === opt ? isCorrect ? 'correct' : 'wrong' : undefined}
+                          className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition"
                         >
                           {opt}
-                        </button>
+                        </TactileButton>
                       );
                     })}
                   </div>
@@ -913,17 +927,17 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                       ) : (
                         <div className="flex flex-wrap gap-2">
                           {reorderPicked.map((wIdx, pos) => (
-                            <button
+                            <TactileButton
                               key={`${wIdx}-${pos}`}
                               type="button"
                               disabled={submitted}
                               onClick={() =>
                                 setReorderPicked((prev) => prev.filter((_, p) => p !== pos))
                               }
-                              className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold active:scale-95"
+                              className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold"
                             >
                               {question.words![wIdx]}
-                            </button>
+                            </TactileButton>
                           ))}
                         </div>
                       )}
@@ -932,17 +946,17 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                       {question.words.map((w, idx) => {
                         const used = reorderPicked.includes(idx);
                         return (
-                          <button
+                          <TactileButton
                             key={`${w}-${idx}`}
                             type="button"
                             disabled={submitted || used}
                             onClick={() => setReorderPicked((prev) => [...prev, idx])}
-                            className={`rounded-xl px-3 py-2 text-sm font-semibold transition active:scale-95 ${
+                            className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
                               used ? 'opacity-30 sv-surface-inset' : 'sv-pill-btn'
                             }`}
                           >
                             {w}
-                          </button>
+                          </TactileButton>
                         );
                       })}
                     </div>
@@ -952,8 +966,10 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                 {submitted && (
                   <div
                     data-correct={isCorrect ? 'true' : 'false'}
+                    data-answer-motion={qType === 'mcq' ? undefined : isCorrect ? 'correct' : 'wrong'}
                     className="sv-quiz-feedback mt-4 rounded-2xl p-3.5 text-xs leading-relaxed"
                   >
+                    {qType !== 'mcq' && isCorrect && <AnswerBurst />}
                     <div className="flex items-center justify-between gap-2 font-extrabold">
                       <span className="flex items-center gap-1.5">
                         {isCorrect ? (
@@ -982,22 +998,22 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
               </div>
 
               {!submitted ? (
-                <button
+                <TactileButton
                   type="button"
                   disabled={!canSubmit}
                   onClick={() => void handleCheckAnswer()}
-                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition active:scale-[0.98] disabled:opacity-40"
+                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition disabled:opacity-40"
                 >
                   Check Answer
-                </button>
+                </TactileButton>
               ) : (
-                <button
+                <TactileButton
                   type="button"
                   onClick={() => void handleNextQuestion()}
-                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition active:scale-[0.98]"
+                  className="sv-primary-cta w-full rounded-2xl py-4 text-sm font-bold shadow-xs transition"
                 >
                   {qIndex + 1 < totalQ ? 'Next Question' : 'See Results'}
-                </button>
+                </TactileButton>
               )}
             </div>
           )}
@@ -1036,19 +1052,30 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                     Continue to {nextChapter.id.toUpperCase()}: {nextChapter.title}
                   </button>
                 )}
-                <button
+                <TactileButton
                   type="button"
                   onClick={startMasteryTest}
-                  className="sv-pill-btn inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold active:scale-[0.98]"
+                  className="sv-pill-btn inline-flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Retake Test
-                </button>
+                </TactileButton>
               </div>
             </div>
           )}
         </div>
       </div>
+      {showCelebration && (
+        <CelebrationScreen
+          title="Mastery Test complete!"
+          correct={correctCount}
+          answered={totalQ}
+          itemLabel="Questions Answered"
+          itemCount={totalQ}
+          bestCombo={bestCombo}
+          onContinue={() => setShowCelebration(false)}
+        />
+      )}
     </div>,
     document.body,
   );

@@ -1,3 +1,7 @@
+import { TactileButton } from '../ui/TactileButton';
+import { useAnswerFeedback } from '../../hooks/useAnswerFeedback';
+import { CelebrationScreen } from '../CelebrationScreen';
+import { AnswerBurst } from '../ui/AnswerBurst';
 import { InteractiveSentence } from '../InteractiveSentence';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -95,6 +99,7 @@ interface SentenceBuilderDrillProps {
     total: number;
     right: number;
     done: number;
+    combo: number;
   }) => void;
 }
 
@@ -103,6 +108,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   hideLevelFilter = false,
   onProgressChange,
 }) => {
+  const [celebratingMode, setCelebratingMode] = useState<BuilderSubMode | null>(null);
   const [subMode, setSubMode] = useState<BuilderSubMode>('tiles');
   const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1'>(() =>
     externalLevelFilter && externalLevelFilter !== 'A0' ? externalLevelFilter : 'ALL',
@@ -130,6 +136,8 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   const [isLoadingAiDrill, setIsLoadingAiDrill] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const tileFeedback = useAnswerFeedback();
+  const typedFeedback = useAnswerFeedback();
   const [tileIdx, setTileIdx] = useState(0);
   const [pickedIndices, setPickedIndices] = useState<number[]>([]);
   const [tileSubmitted, setTileSubmitted] = useState(false);
@@ -194,6 +202,8 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   }, [currentTile]);
 
   const handleSelectLevel = (lvl: 'ALL' | 'A1' | 'A2' | 'B1') => {
+    tileFeedback.resetAnswerFeedback();
+    typedFeedback.resetAnswerFeedback();
     setLevelFilter(lvl);
     setAiDrillDeck(null);
     setTileIdx(0);
@@ -227,6 +237,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
         total: activeTilePool.length,
         right: tileScore.right,
         done: tileScore.total,
+        combo: tileFeedback.comboCount,
       });
     } else {
       onProgressChange?.({
@@ -234,6 +245,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
         total: activeTypePool.length,
         right: typeScore.right,
         done: typeScore.total,
+        combo: typedFeedback.comboCount,
       });
     }
   }, [
@@ -246,6 +258,8 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
     activeTypePool.length,
     typeScore.right,
     typeScore.total,
+    tileFeedback.comboCount,
+    typedFeedback.comboCount,
     onProgressChange,
   ]);
 
@@ -268,6 +282,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
         focusWords,
       });
 
+      tileFeedback.resetAnswerFeedback();
       setAiDrillDeck(generated);
       setTileIdx(0);
       setPickedIndices([]);
@@ -284,6 +299,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   };
 
   const handleExitAiDrill = () => {
+    tileFeedback.resetAnswerFeedback();
     setAiDrillDeck(null);
     setOfflineDeck(fisherYatesShuffle(TILE_SENTENCE_DRILLS));
     setTileIdx(0);
@@ -303,6 +319,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
 
     setTileSubmitted(true);
     setTileCorrect(isRight);
+    tileFeedback.giveAnswerFeedback(isRight);
     setTileScore((p) => ({
       right: p.right + (isRight ? 1 : 0),
       total: p.total + 1,
@@ -332,6 +349,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   };
 
   const handleNextTile = () => {
+    if (tileIdx + 1 === activeTilePool.length) setCelebratingMode('tiles');
     setTileIdx((i) => i + 1);
     setPickedIndices([]);
     setTileSubmitted(false);
@@ -558,6 +576,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
     // Exact or offline-accepted alternative match
     if (result.isCorrect) {
       setValidation(result);
+      typedFeedback.giveAnswerFeedback(true);
       setAiGrammarFeedback(null);
       setTypeScore((p) => ({
         right: p.right + 1,
@@ -586,6 +605,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
           grammarRule: currentType.targetTag,
         });
         setAiGrammarFeedback(aiResult);
+        typedFeedback.giveAnswerFeedback(aiResult.isValid);
 
         if (aiResult.isValid) {
           setValidation({
@@ -638,6 +658,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
 
     // Offline fallback when no key or AI request failed
     setValidation(result);
+    typedFeedback.giveAnswerFeedback(false);
     setAiGrammarFeedback(null);
     setTypeScore((p) => ({
       right: p.right,
@@ -659,6 +680,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
   };
 
   const handleNextTyped = () => {
+    if (typeIdx + 1 === activeTypePool.length) setCelebratingMode('type');
     setTypeIdx((i) => i + 1);
     setTypedText('');
     setValidation(null);
@@ -962,12 +984,14 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
               {/* Feedback */}
               {tileSubmitted && (
                 <div
+                  data-answer-motion={tileCorrect ? 'correct' : 'wrong'}
                   className={`mt-4 rounded-2xl border p-3.5 text-xs leading-relaxed ${
                     tileCorrect
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
                       : 'border-red-200 bg-red-50 text-red-950'
                   }`}
                 >
+                  {tileCorrect && <AnswerBurst />}
                   <div className="flex items-center gap-1.5 font-extrabold">
                     {tileCorrect ? (
                       <>
@@ -997,23 +1021,23 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                 >
                   Clear
                 </button>
-                <button
+                <TactileButton
                   type="button"
                   disabled={pickedIndices.length === 0}
                   onClick={() => void handleCheckTiles()}
-                  className="flex-1 rounded-2xl bg-blue-700 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] disabled:bg-stone-300"
+                  className="flex-1 rounded-2xl bg-blue-700 py-4 text-sm font-bold text-white shadow-xs transition disabled:bg-stone-300"
                 >
                   Check Sentence
-                </button>
+                </TactileButton>
               </div>
             ) : (
-              <button
+              <TactileButton
                 type="button"
                 onClick={handleNextTile}
-                className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+                className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
               >
                 Next Sentence
-              </button>
+              </TactileButton>
             )}
           </div>
         ) : (
@@ -1032,6 +1056,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                   if (!aiDrillDeck) {
                     setOfflineDeck(fisherYatesShuffle(TILE_SENTENCE_DRILLS));
                   }
+                  tileFeedback.resetAnswerFeedback();
                   setTileIdx(0);
                   setPickedIndices([]);
                   setTileSubmitted(false);
@@ -1134,12 +1159,14 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
               {/* Smart Validation & AI Grammar Check Feedback */}
               {validation && (
                 <div
+                  data-answer-motion={validation.isCorrect ? 'correct' : 'wrong'}
                   className={`mt-4 space-y-2.5 rounded-2xl border p-3.5 text-xs ${
                     validation.isCorrect
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
                       : 'border-red-200 bg-red-50 text-red-950'
                   }`}
                 >
+                  {validation.isCorrect && <AnswerBurst />}
                   <div className="flex flex-wrap items-center justify-between gap-2 font-extrabold">
                     <div className="flex items-center gap-1.5">
                       {validation.isCorrect ? (
@@ -1207,10 +1234,10 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
             </div>
 
             {validation === null ? (
-              <button
+              <TactileButton
                 type="submit"
                 disabled={!typedText.trim() || isCheckingAiGrammar}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] disabled:bg-stone-300"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-700 py-4 text-sm font-bold text-white shadow-xs transition disabled:bg-stone-300"
               >
                 {isCheckingAiGrammar ? (
                   <>
@@ -1220,15 +1247,15 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
                 ) : (
                   'Validate Sentence'
                 )}
-              </button>
+              </TactileButton>
             ) : (
-              <button
+              <TactileButton
                 type="button"
                 onClick={handleNextTyped}
-                className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition active:scale-[0.98]"
+                className="w-full rounded-2xl bg-slate-950 py-4 text-sm font-bold text-white shadow-xs transition"
               >
                 Next Prompt
-              </button>
+              </TactileButton>
             )}
           </form>
         ) : (
@@ -1244,6 +1271,7 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
               type="button"
               onClick={() => {
                 setShuffledTypeDeck(fisherYatesShuffle(SELF_TYPE_SENTENCE_DRILLS));
+                typedFeedback.resetAnswerFeedback();
                 setTypeIdx(0);
                 setTypedText('');
                 setValidation(null);
@@ -1257,6 +1285,17 @@ export const SentenceBuilderDrill: React.FC<SentenceBuilderDrillProps> = ({
             </button>
           </div>
         ))}
+      {celebratingMode && (
+        <CelebrationScreen
+          title="Sentence practice complete!"
+          correct={celebratingMode === 'tiles' ? tileScore.right : typeScore.right}
+          answered={celebratingMode === 'tiles' ? tileScore.total : typeScore.total}
+          itemLabel="Sentences Practiced"
+          itemCount={celebratingMode === 'tiles' ? tileScore.total : typeScore.total}
+          bestCombo={celebratingMode === 'tiles' ? tileFeedback.bestCombo : typedFeedback.bestCombo}
+          onContinue={() => setCelebratingMode(null)}
+        />
+      )}
     </div>
   );
 };
