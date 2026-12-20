@@ -1081,13 +1081,16 @@ html[data-theme="spiderverse"] .sv-cloze-miss {
 
 .test-lookup-word {
   cursor: pointer;
-  border-radius: 0.2em;
-  text-decoration: underline dotted color-mix(in srgb, currentColor 42%, transparent);
-  text-underline-offset: 0.18em;
+  border-radius: 0.25em;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 48%, transparent);
+  text-underline-offset: 0.2em;
+  padding: 0 0.06em;
+  transition: background-color 120ms ease;
 }
 
+.test-lookup-word:active,
 .test-lookup-word[aria-expanded="true"] {
-  background-color: color-mix(in srgb, currentColor 13%, transparent);
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
   text-decoration-style: solid;
 }
 

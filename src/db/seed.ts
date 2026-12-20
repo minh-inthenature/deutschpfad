@@ -8,6 +8,12 @@ import { VOCAB_CORE_80 } from '../data/vocabCore80';
 import { VOCAB_EXPANSION_150 } from '../data/vocabExpansion150';
 import { VOCAB_EXPANSION_200 } from '../data/vocabExpansion200';
 import { VOCAB_EXPANSION_190 } from '../data/vocabExpansion190';
+import { VOCAB_EXPANSION_VERBS } from '../data/vocabExpansionVerbs';
+import { VOCAB_EXPANSION_ADJ_ADV } from '../data/vocabExpansionAdjAdv';
+import { VOCAB_EXPANSION_NOUNS } from '../data/vocabExpansionNouns';
+import { VOCAB_EXPANSION_500_VERBS } from '../data/vocabExpansion500Verbs';
+import { VOCAB_EXPANSION_500_ADJ_PREP } from '../data/vocabExpansion500AdjPrep';
+import { VOCAB_EXPANSION_500_NOUNS } from '../data/vocabExpansion500Nouns';
 import { ALL_MILESTONES } from '../data/milestones';
 
 function toStandardGender(article: string, gender?: string): string | undefined {
@@ -31,6 +37,12 @@ function buildOrderedSeedVocab(): SeedVocabInput[] {
     ...VOCAB_EXPANSION_150,
     ...VOCAB_EXPANSION_200,
     ...VOCAB_EXPANSION_190,
+    ...VOCAB_EXPANSION_VERBS,
+    ...VOCAB_EXPANSION_ADJ_ADV,
+    ...VOCAB_EXPANSION_NOUNS,
+    ...VOCAB_EXPANSION_500_VERBS,
+    ...VOCAB_EXPANSION_500_ADJ_PREP,
+    ...VOCAB_EXPANSION_500_NOUNS,
   ]) {
     const key = item.german.trim();
     if (!seen.has(key)) {

@@ -12,7 +12,6 @@ import {
   Sparkles,
   CheckCircle2,
   BookOpen,
-  Info,
   Shuffle,
   Trash2,
   Layers,
@@ -30,6 +29,8 @@ import {
 } from '../utils/german';
 import { AiWordPackModal } from '../components/AiWordPackModal';
 import { BatchSpeedMatch } from '../components/BatchSpeedMatch';
+import { GrammarDetailsSection } from '../components/GrammarDetailsSection';
+import { InteractiveSentence } from '../components/InteractiveSentence';
 import { AiEnrichIconButton } from '../components/CardIconButtons';
 import { deleteCustomWord } from '../services/customWords';
 import { hasGeminiKey } from '../services/geminiTutor';
@@ -687,37 +688,14 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 {currentCard.german}
               </h2>
               <p className="mt-2 text-lg font-semibold text-slate-700">{currentCard.meaning}</p>
+              {currentCard.meaningVi && (
+                <p className="mt-1 inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                  {currentCard.meaningVi}
+                </p>
+              )}
 
-              {/* Morphology Chips: Plural / Verb Forms / Adjective Forms / Grammar Note */}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {currentCard.plural && currentCard.plural !== '—' && (
-                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1 text-xs">
-                    <span className="font-semibold text-stone-500">Plural:</span>
-                    <span className="font-bold text-slate-900">{currentCard.plural}</span>
-                  </div>
-                )}
-
-                {currentCard.verbForms && (
-                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1 text-xs">
-                    <span className="font-semibold text-blue-700">Forms:</span>
-                    <span className="font-bold text-slate-900">{currentCard.verbForms}</span>
-                  </div>
-                )}
-
-                {currentCard.adjectiveForms && (
-                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs">
-                    <span className="font-semibold text-emerald-800">Steigerung:</span>
-                    <span className="font-bold text-slate-900">{currentCard.adjectiveForms}</span>
-                  </div>
-                )}
-
-                {currentCard.grammarNote && (
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50/80 px-2.5 py-1 text-[11px] font-bold text-amber-900">
-                    <Info className="h-3 w-3 shrink-0" />
-                    <span>{currentCard.grammarNote}</span>
-                  </div>
-                )}
-              </div>
+              {/* Progressive-Disclosure Grammar & Morphology Details */}
+              <GrammarDetailsSection item={currentCard} compact />
             </div>
 
             {/* Example Sentence */}
@@ -728,7 +706,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
                     In Context
                   </p>
                   <p className="mt-1 text-sm font-bold leading-relaxed text-slate-900">
-                    {currentCard.exampleDe}
+                    <InteractiveSentence text={currentCard.exampleDe} />
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-stone-600">
                     {currentCard.exampleEn}

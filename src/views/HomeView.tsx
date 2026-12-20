@@ -35,6 +35,7 @@ import {
   getLevelStyle,
   speakGerman,
 } from '../utils/german';
+import { computeVocabMasteryStats, dedupeVocabItems } from '../utils/vocabMastery';
 
 interface HomeViewProps {
   onNavigate: (tab: TabId) => void;
@@ -138,9 +139,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const dueCount = dueVocabCount + dueGrammarCount;
     const newCount = vList.filter((v) => v.status === 'new').length;
 
+    const uniqueVocab = dedupeVocabItems(vList);
+    const mastery = computeVocabMasteryStats(vList);
+
     const cefrLevels: CefrLevel[] = ['A0', 'A1', 'A2', 'B1'];
     const cefrProgress = cefrLevels.map((lvl) => {
-      const lvlVocab = vList.filter((v) => v.level === lvl);
+      const lvlVocab = uniqueVocab.filter((v) => v.level === lvl);
       const lvlMilestones = mList.filter((m) => m.level === lvl);
       const vocabLearned = lvlVocab.filter((v) => v.status !== 'new').length;
       const vocabTotal = lvlVocab.length;
@@ -154,11 +158,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         msTotal: lvlMilestones.length,
       };
     });
-
-    const totalLearnedAll = vList.filter((v) => v.status !== 'new').length;
-    const totalVocabAll = vList.length;
-    const overallPct =
-      totalVocabAll > 0 ? Math.round((totalLearnedAll / totalVocabAll) * 100) : 0;
 
     const logMap = new Map((studyLogs ?? []).map((l) => [l.date, l]));
     const todayLog = logMap.get(todayStr) ?? {
@@ -249,7 +248,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       dueCount,
       newCount,
       cefrProgress,
-      overallPct,
+      mastery,
       todayLog,
       heatmap,
       activeDays30,
@@ -651,13 +650,45 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <ChevronRight className="h-5 w-5 shrink-0 text-stone-400" />
       </button>
 
-      {/* CEFR Level Progress Bar (A0 → A1 → A2 → B1) */}
+      {/* Vocabulary Progress (Mastery + CEFR A0 → B1) */}
       <section className="rounded-3xl border border-stone-200 bg-white p-4 shadow-xs">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-extrabold uppercase tracking-wider text-stone-500">
-            CEFR Level Progress
+            Vocabulary Progress
           </h2>
-          <span className="text-xs font-extrabold text-slate-950">{stats.overallPct}% overall</span>
+          <span className="text-xs font-extrabold tabular-nums text-emerald-700">
+            {stats.mastery.masteryPct}% mastered
+          </span>
+        </div>
+
+        <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl font-extrabold tracking-tight tabular-nums text-emerald-700">
+              {stats.mastery.masteredCount.toLocaleString()}
+            </span>
+            <span className="text-sm font-semibold tabular-nums text-stone-400">
+              / {stats.mastery.totalCount.toLocaleString()}
+            </span>
+          </div>
+          <span className="text-[11px] font-semibold text-stone-500">
+            Words mastered
+          </span>
+        </div>
+
+        <div
+          className="study-progress-track mt-2 h-1.5 w-full overflow-hidden rounded-full"
+          role="progressbar"
+          aria-label="Mastered vocabulary progress"
+          aria-valuemin={0}
+          aria-valuemax={stats.mastery.totalCount}
+          aria-valuenow={stats.mastery.masteredCount}
+        >
+          {vocab !== undefined && (
+            <div
+              className="wf-progress-bar h-full w-full origin-left rounded-full bg-emerald-600 transition-transform duration-300"
+              style={{ transform: `scaleX(${stats.mastery.masteryRatio})` }}
+            />
+          )}
         </div>
 
         <div className="mt-3 grid grid-cols-4 gap-1.5">
@@ -696,6 +727,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
             );
           })}
         </div>
+
+        {stats.mastery.allMastered ? (
+          <p className="mt-2.5 flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-emerald-700">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            All {stats.mastery.totalCount.toLocaleString()} words mastered
+          </p>
+        ) : stats.mastery.isExactMilestone && stats.mastery.reachedMilestone !== null ? (
+          <p className="mt-2.5 flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-emerald-700">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            Milestone reached: {stats.mastery.reachedMilestone.toLocaleString()} words · Next:{' '}
+            {stats.mastery.nextMilestone.toLocaleString()}
+          </p>
+        ) : (
+          <p className="mt-2.5 text-[11px] font-medium tabular-nums text-stone-500">
+            Next milestone: {stats.mastery.nextMilestone.toLocaleString()} words ·{' '}
+            {stats.mastery.remainingToMilestone.toLocaleString()} left
+          </p>
+        )}
 
         {stats.nextMilestone && (
           <button

@@ -15,6 +15,7 @@ import {
   getArticleStyle,
   speakGerman,
 } from '../utils/german';
+import { isVocabMastered } from '../utils/vocabMastery';
 import { EditCardIconButton } from './CardIconButtons';
 import { CardEditSheet } from './CardEditSheet';
 import { BottomSheet } from './BottomSheet';
@@ -62,7 +63,7 @@ export const LearnedWordsModal: React.FC<LearnedWordsModalProps> = ({
     const all = levelVocab ?? [];
     const learned = all.filter((v) => v.status !== 'new' || v.intervalDays > 0);
     const now = Date.now();
-    const mastered = learned.filter((v) => v.status === 'mastered');
+    const mastered = learned.filter((v) => isVocabMastered(v));
     const needsReview = learned.filter(
       (v) => v.status === 'learning' || v.nextReviewAt <= now,
     );
@@ -79,7 +80,7 @@ export const LearnedWordsModal: React.FC<LearnedWordsModalProps> = ({
     const q = query.trim().toLowerCase();
     return stats.learned
       .filter((v) => {
-        if (filter === 'mastered' && v.status !== 'mastered') return false;
+        if (filter === 'mastered' && !isVocabMastered(v)) return false;
         if (filter === 'review' && v.status !== 'learning' && v.nextReviewAt > now) {
           return false;
         }
@@ -225,7 +226,7 @@ export const LearnedWordsModal: React.FC<LearnedWordsModalProps> = ({
           ) : (
             filteredWords.map((item) => {
               const art = getArticleStyle(item.article);
-              const isMastered = item.status === 'mastered';
+              const isMastered = isVocabMastered(item);
               const isDue = item.nextReviewAt <= now;
               const expanded = expandedId === item.id;
               const fullWord = formatWordWithArticle(item.article, item.german);

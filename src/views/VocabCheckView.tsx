@@ -5,6 +5,7 @@ import { CelebrationScreen } from '../components/CelebrationScreen';
 import { SessionProgress } from '../components/ui/SessionProgress';
 import { AnswerBurst } from '../components/ui/AnswerBurst';
 import { InteractiveSentence } from '../components/InteractiveSentence';
+import { GrammarDetailsSection } from '../components/GrammarDetailsSection';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -1639,7 +1640,9 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                   </p>
                 )}
 
-                <div className="mt-5 rounded-2xl border border-stone-200/80 bg-stone-50 p-3.5 text-left">
+                <GrammarDetailsSection item={currentCard} compact />
+
+                <div className="mt-4 rounded-2xl border border-stone-200/80 bg-stone-50 p-3.5 text-left">
                   <p className="text-sm font-semibold text-slate-900"><InteractiveSentence text={exampleSentence} /></p>
                   <p className="mt-1 text-xs text-stone-500">{currentCard.exampleEn}</p>
                 </div>

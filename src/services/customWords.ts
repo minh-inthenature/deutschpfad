@@ -17,9 +17,14 @@ export interface CustomWordInput {
   word: string;
   plural: string;
   meaning: string;
+  meaningVi?: string;
   exampleDe: string;
   exampleEn: string;
   partOfSpeech?: PartOfSpeech;
+  detailedPos?: VocabItem['detailedPos'];
+  verbForms?: string;
+  adjectiveForms?: string;
+  requiredCase?: string;
   isCustom?: boolean;
 }
 
@@ -167,10 +172,15 @@ export async function saveLookupWord(
     const isInflected = normalizeVocabWord(surfaceWord) !== normalizeVocabWord(item.word);
     const row: VocabItem = {
       ...toNewVocabRow(item),
-      grammarNote,
-      verbForms: isInflected && item.partOfSpeech === 'verb' ? surfaceWord : undefined,
-      adjectiveForms: isInflected && item.partOfSpeech === 'adjective' ? surfaceWord : undefined,
+      meaningVi: input.meaningVi || undefined,
+      grammarNote: grammarNote || undefined,
+      detailedPos: input.detailedPos,
+      requiredCase: input.requiredCase || undefined,
+      verbForms: input.verbForms || (isInflected && item.partOfSpeech === 'verb' ? surfaceWord : undefined),
+      adjectiveForms: input.adjectiveForms || (isInflected && item.partOfSpeech === 'adjective' ? surfaceWord : undefined),
       status: 'learning',
+      lapses: 0,
+      isLeech: false,
     };
     const id = await db.vocab.add(row);
     return { row: { ...row, id }, inserted: true };

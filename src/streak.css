@@ -44,15 +44,15 @@ html[data-theme="spiderverse"] {
 }
 
 html[data-theme="warm-forest"] {
-  --streak-accent: var(--forest-amber);
-  --streak-soft: var(--forest-soft-amber);
-  --streak-completed: var(--forest-amber);
-  --streak-on-completed: var(--forest-amber-on);
-  --streak-flame-tip: #ffca69;
-  --streak-flame-base: #eb7d49;
-  --study-progress-track: #33463b;
-  --study-reviews-fill: var(--forest-amber);
-  --study-words-fill: var(--forest-green-ink);
+  --streak-accent: var(--forest-accent);
+  --streak-soft: var(--forest-accent-soft);
+  --streak-completed: var(--forest-accent);
+  --streak-on-completed: var(--forest-accent-on);
+  --streak-flame-tip: #E8A487;
+  --streak-flame-base: #D98260;
+  --study-progress-track: #232C27;
+  --study-reviews-fill: var(--forest-accent);
+  --study-words-fill: var(--forest-secondary);
 }
 
 .streak-sheet[role="dialog"] {

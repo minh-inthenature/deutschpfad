@@ -84,6 +84,19 @@ export interface VocabItem {
   verbForms?: string;
   adjectiveForms?: string;
   grammarNote?: string;
+  detailedPos?:
+    | 'noun'
+    | 'verb'
+    | 'adjective'
+    | 'adverb'
+    | 'preposition'
+    | 'pronoun'
+    | 'conjunction'
+    | 'article'
+    | 'particle'
+    | 'phrase';
+  conjugation?: VerbConjugation;
+  requiredCase?: string;
   isCustom?: boolean;
   enriched?: boolean;
   status: VocabStatus;
@@ -246,6 +259,24 @@ export interface AiQuestionPack {
   questions: AiFillQuestion[];
 }
 
+export interface CachedWordLookup {
+  cacheKey: string;
+  word: string;
+  lemma: string;
+  meaning: string;
+  meaningVi?: string;
+  article: GermanArticle;
+  pos: string;
+  pluralOrNote: string;
+  verbForms?: string;
+  adjectiveForms?: string;
+  requiredCase?: string;
+  cefr: CefrLevel;
+  sentenceEn: string;
+  source: 'local-dict' | 'ai';
+  cachedAt: number;
+}
+
 export class DeutschPfadDB extends Dexie {
   vocab!: EntityTable<VocabItem, 'id'>;
   milestones!: EntityTable<Milestone, 'id'>;
@@ -258,6 +289,7 @@ export class DeutschPfadDB extends Dexie {
   grammarBookProgress!: EntityTable<GrammarBookProgress, 'subChapterId'>;
   grammarProgress!: EntityTable<GrammarProgress, 'chapterId'>;
   aiQuestionPacks!: EntityTable<AiQuestionPack, 'id'>;
+  lookupCache!: EntityTable<CachedWordLookup, 'cacheKey'>;
 
   constructor() {
     super('DeutschPfadDB');
@@ -389,6 +421,21 @@ export class DeutschPfadDB extends Dexie {
             }
           });
       });
+
+    this.version(11).stores({
+      vocab: '++id, german, level, topic, partOfSpeech, status, nextReviewAt, isLeech',
+      milestones: '++id, &code, level, orderIndex, isUnlocked, completed',
+      studyLogs: '&date',
+      mistakeLogs: '++id, vocabId, mistakeType, status, updatedAt',
+      dictionary: '++id, german, partOfSpeech, level, isFavorite, *searchAliases',
+      dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
+      recentLookups: '++id, &dictId, lookedUpAt',
+      listeningLessons: '++id, &cacheKey, level, createdAt',
+      grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
+      grammarProgress: '&chapterId, isStudied, bestScore, nextReviewAt, lastReadAt',
+      aiQuestionPacks: '++id, sourceType, level, createdAt',
+      lookupCache: '&cacheKey, lemma, cachedAt',
+    });
   }
 }
 

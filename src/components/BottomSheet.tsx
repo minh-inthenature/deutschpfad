@@ -325,7 +325,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     <div
       ref={backdropRef}
       className={`fixed inset-0 z-50 flex items-end justify-center sheet-backdrop-enter ${backdropClassName}`}
-      onClick={() => {
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
         if (!dismissDisabled) onClose();
       }}
     >

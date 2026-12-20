@@ -22,7 +22,7 @@ const THEME_BAR_COLOR: Record<ThemeMode, string> = {
   polished: '#FAF8F5',
   dark: '#14171D',
   spiderverse: '#050505',
-  'warm-forest': '#0C1411',
+  'warm-forest': '#0F1412',
 };
 
 const THEME_STORAGE_KEY = 'deutschpfad_theme_mode';

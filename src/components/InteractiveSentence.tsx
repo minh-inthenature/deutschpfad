@@ -43,7 +43,15 @@ export function InteractiveSentence({
           <button key={index} type="button" aria-label={`Look up ${word}`} aria-haspopup="dialog"
             aria-expanded={activeWord?.index === index}
             className="test-lookup-word"
-            onClick={() => setActive({ index, word, text })}>
+            onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setActive({ index, word, text });
+            }}>
             {range(start, end)}
           </button>,
         );
@@ -57,9 +65,15 @@ export function InteractiveSentence({
     <span className="whitespace-pre-wrap">
       {markdown ? renderInline(text, tokenize) : tokenize(text)}
       {activeWord && (
-        <WordLookupSheet word={activeWord.word}
-          sentence={context ?? (markdown ? text.replace(/[`*]/g, '') : text)}
-          onClose={() => setActive(undefined)} />
+        <span
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <WordLookupSheet word={activeWord.word}
+            sentence={context ?? (markdown ? text.replace(/[`*]/g, '') : text)}
+            onClose={() => setActive(undefined)} />
+        </span>
       )}
     </span>
   );

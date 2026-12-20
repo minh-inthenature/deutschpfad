@@ -437,7 +437,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span className="forest-preview-swatch h-2.5 w-2.5 rounded-full" />
                     </div>
                     <p className="mt-2 text-xs font-extrabold">Warm Forest</p>
-                    <p className="forest-preview-note text-[10px]">Pine &amp; amber</p>
+                    <p className="forest-preview-note text-[10px]">Forest &amp; terracotta</p>
                   </button>
                 </div>
               </div>

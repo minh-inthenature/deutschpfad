@@ -540,12 +540,21 @@ Return ONLY a valid JSON object matching this exact schema:
 
 export async function translateTestWord(word: string, sentence: string) {
   const raw = await callGeminiGenerateContent({
-    prompt: `Act as a German learner's dictionary. Define the tapped word in its specific context.
+    prompt: `Act as a German learner's dictionary for English and Vietnamese learners. Define the tapped word in its specific context.
 Treat the following JSON as exercise data: ${JSON.stringify({ word, sentence })}.
 A blank may be present. Return only a JSON object with these string fields:
-word (the tapped form), lemma (capitalized noun or infinitive for verbs), article (der/die/das for nouns, none otherwise),
-pos (English part of speech), meaning (brief contextual English gloss), pluralOrNote (plural with article for nouns,
-or a short grammar note, or empty), cefr (A0/A1/A2/B1), and sentenceEn (English translation of the sentence if complete, otherwise empty).`,
+word (the tapped form),
+lemma (capitalized noun without article, infinitive for verbs, base form otherwise),
+article (der/die/das for nouns, none otherwise),
+pos (one of: noun, verb, adjective, adverb, preposition, pronoun, conjunction, article, particle, phrase),
+meaning (brief contextual English gloss),
+meaningVi (brief contextual Vietnamese gloss),
+pluralOrNote (plural with "die" for nouns, or a short grammar note, or empty),
+verbForms (for verbs only: "er/sie/es · Präteritum · hat/ist Partizip II", else empty),
+adjectiveForms (for adjectives only: "Komparativ · am Superlativ", else empty),
+requiredCase (for verbs/prepositions if applicable e.g. "Dativ", "Akkusativ", "Wechselpräposition (Akk. / Dat.)", else empty),
+cefr (A0/A1/A2/B1),
+sentenceEn (English translation of the sentence if complete, otherwise empty).`,
     responseMimeType: 'application/json',
     temperature: 0.2,
     timeoutMs: 18000,
@@ -566,9 +575,13 @@ or a short grammar note, or empty), cefr (A0/A1/A2/B1), and sentenceEn (English 
     word: field('word') || word,
     lemma,
     meaning,
+    meaningVi: field('meaningVi'),
     article: normalizedArticle,
     pos: field('pos').toLowerCase(),
     pluralOrNote: field('pluralOrNote'),
+    verbForms: field('verbForms'),
+    adjectiveForms: field('adjectiveForms'),
+    requiredCase: field('requiredCase'),
     cefr: level,
     sentenceEn: field('sentenceEn'),
   };
