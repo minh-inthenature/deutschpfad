@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { createEmptyCard, fsrs, Rating, State, type Card } from 'ts-fsrs';
 import { computeNextGrammarInterval } from '../utils/grammarReview';
+import { dedupeVocabItems, isVocabMastered } from '../utils/vocabMastery';
 
 export type CefrLevel = 'A0' | 'A1' | 'A2' | 'B1';
 export type DictLevel = 'A0' | 'A1' | 'A2' | 'B1' | 'B2';
@@ -169,6 +170,24 @@ export interface StudyLog {
   minutesStudied: number;
   wordsLearned: number;
   reviewsCompleted: number;
+  wordsMastered?: number;
+  masteredTotalSnapshot?: number;
+  againCount?: number;
+  hardCount?: number;
+  goodCount?: number;
+  easyCount?: number;
+}
+
+export interface ReviewLogEntry {
+  id?: number;
+  date: string;         // local YYYY-MM-DD
+  reviewedAt: number;   // epoch ms
+  vocabId: number;
+  german: string;
+  level: CefrLevel;
+  rating: ReviewRating; // 'again' | 'hard' | 'good' | 'easy'
+  prevStatus: VocabStatus;
+  nextStatus: VocabStatus;
 }
 
 export interface MistakeLog {
@@ -290,6 +309,7 @@ export class DeutschPfadDB extends Dexie {
   grammarProgress!: EntityTable<GrammarProgress, 'chapterId'>;
   aiQuestionPacks!: EntityTable<AiQuestionPack, 'id'>;
   lookupCache!: EntityTable<CachedWordLookup, 'cacheKey'>;
+  reviewLogs!: EntityTable<ReviewLogEntry, 'id'>;
 
   constructor() {
     super('DeutschPfadDB');
@@ -436,6 +456,22 @@ export class DeutschPfadDB extends Dexie {
       aiQuestionPacks: '++id, sourceType, level, createdAt',
       lookupCache: '&cacheKey, lemma, cachedAt',
     });
+
+    this.version(12).stores({
+      vocab: '++id, german, level, topic, partOfSpeech, status, nextReviewAt, isLeech',
+      milestones: '++id, &code, level, orderIndex, isUnlocked, completed',
+      studyLogs: '&date',
+      mistakeLogs: '++id, vocabId, mistakeType, status, updatedAt',
+      dictionary: '++id, german, partOfSpeech, level, isFavorite, *searchAliases',
+      dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
+      recentLookups: '++id, &dictId, lookedUpAt',
+      listeningLessons: '++id, &cacheKey, level, createdAt',
+      grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
+      grammarProgress: '&chapterId, isStudied, bestScore, nextReviewAt, lastReadAt',
+      aiQuestionPacks: '++id, sourceType, level, createdAt',
+      lookupCache: '&cacheKey, lemma, cachedAt',
+      reviewLogs: '++id, date, vocabId, rating, level, reviewedAt',
+    });
   }
 }
 
@@ -471,6 +507,99 @@ export async function recordStudyActivity(deltas: {
 
 export function hasStudyActivity(log: Pick<StudyLog, 'minutesStudied' | 'wordsLearned' | 'reviewsCompleted'>): boolean {
   return log.minutesStudied > 0 || log.wordsLearned > 0 || log.reviewsCompleted > 0;
+}
+
+/**
+ * Records an individual vocabulary review event in `reviewLogs` and updates
+ * today's rating breakdown, newly mastered counter, and unique mastered snapshot
+ * on `studyLogs` without altering existing `minutesStudied` / `wordsLearned` /
+ * `reviewsCompleted` tracking or FSRS scheduling.
+ */
+export async function recordVocabReviewEvent(
+  card: Pick<VocabItem, 'id' | 'german' | 'level' | 'status'>,
+  rating: ReviewRating,
+  nextStatus: VocabStatus,
+  now: number = Date.now(),
+): Promise<void> {
+  if (!card.id) return;
+  const dateStr = getTodayDateString(new Date(now));
+  const newlyMastered = card.status !== 'mastered' && nextStatus === 'mastered' ? 1 : 0;
+
+  await db.transaction('rw', [db.reviewLogs, db.studyLogs, db.vocab], async () => {
+    await db.reviewLogs.add({
+      date: dateStr,
+      reviewedAt: now,
+      vocabId: card.id!,
+      german: card.german,
+      level: card.level,
+      rating,
+      prevStatus: card.status,
+      nextStatus,
+    });
+
+    const allVocab = await db.vocab.toArray();
+    const uniqueVocab = dedupeVocabItems(allVocab);
+    const masteredTotalSnapshot = uniqueVocab.filter(isVocabMastered).length;
+
+    const existing = await db.studyLogs.get(dateStr);
+    const ratingField =
+      rating === 'again'
+        ? 'againCount'
+        : rating === 'hard'
+          ? 'hardCount'
+          : rating === 'good'
+            ? 'goodCount'
+            : 'easyCount';
+
+    if (existing) {
+      await db.studyLogs.update(dateStr, {
+        wordsMastered: (existing.wordsMastered ?? 0) + newlyMastered,
+        masteredTotalSnapshot,
+        [ratingField]: (existing[ratingField] ?? 0) + 1,
+      });
+    } else {
+      await db.studyLogs.add({
+        date: dateStr,
+        minutesStudied: 0,
+        wordsLearned: 0,
+        reviewsCompleted: 0,
+        wordsMastered: newlyMastered,
+        masteredTotalSnapshot,
+        againCount: rating === 'again' ? 1 : 0,
+        hardCount: rating === 'hard' ? 1 : 0,
+        goodCount: rating === 'good' ? 1 : 0,
+        easyCount: rating === 'easy' ? 1 : 0,
+      });
+    }
+  });
+}
+
+/**
+ * Ensures today's `studyLogs` row records an accurate `masteredTotalSnapshot`
+ * without falsely marking today as an active study day when all activity counters are 0.
+ */
+export async function ensureTodayMasterySnapshot(
+  todayStr: string = getTodayDateString(),
+): Promise<void> {
+  await db.transaction('rw', [db.studyLogs, db.vocab], async () => {
+    const existing = await db.studyLogs.get(todayStr);
+    if (existing && typeof existing.masteredTotalSnapshot === 'number') return;
+
+    const allVocab = await db.vocab.toArray();
+    const masteredTotalSnapshot = dedupeVocabItems(allVocab).filter(isVocabMastered).length;
+
+    if (existing) {
+      await db.studyLogs.update(todayStr, { masteredTotalSnapshot });
+    } else if (masteredTotalSnapshot > 0) {
+      await db.studyLogs.add({
+        date: todayStr,
+        minutesStudied: 0,
+        wordsLearned: 0,
+        reviewsCompleted: 0,
+        masteredTotalSnapshot,
+      });
+    }
+  });
 }
 
 /**

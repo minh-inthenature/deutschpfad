@@ -84,6 +84,32 @@ html[data-theme="dark"] .tactile-button:is(.bg-slate-950, .bg-slate-900) {
   color: var(--sv-primary-text);
 }
 
+html[data-theme="dark"] .wf-primary-cta {
+  background-color: var(--sv-primary-bg);
+  color: var(--sv-primary-text);
+}
+
+html[data-theme="dark"] .heatmap-lvl-0 {
+  background-color: #2c3440;
+  color: var(--sv-text-muted);
+}
+html[data-theme="dark"] .heatmap-lvl-1 {
+  background-color: rgba(110, 231, 183, 0.24);
+  color: var(--sv-text-main);
+}
+html[data-theme="dark"] .heatmap-lvl-2 {
+  background-color: rgba(110, 231, 183, 0.46);
+  color: var(--sv-text-main);
+}
+html[data-theme="dark"] .heatmap-lvl-3 {
+  background-color: rgba(110, 231, 183, 0.72);
+  color: #0f241e;
+}
+html[data-theme="dark"] .heatmap-lvl-4 {
+  background-color: #6ee7b7;
+  color: #0f241e;
+}
+
 html[data-theme="dark"] [data-theme-preview="dark"] {
   border-color: #5776a4;
 }

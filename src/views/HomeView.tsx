@@ -44,6 +44,7 @@ interface HomeViewProps {
   onOpenMistakes: (autoStartDrill?: boolean) => void;
   onOpenSettings: () => void;
   onOpenLevelModal: (level: CefrLevel) => void;
+  onOpenAnalytics: () => void;
   activeMistakesCount: number;
 }
 
@@ -88,6 +89,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenMistakes,
   onOpenSettings,
   onOpenLevelModal,
+  onOpenAnalytics,
   activeMistakesCount,
 }) => {
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
@@ -279,15 +281,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const heatmapCellColor = (intensity: 0 | 1 | 2 | 3 | 4): string => {
     switch (intensity) {
       case 0:
-        return 'bg-stone-200/75';
+        return 'heatmap-lvl-0 bg-stone-200/75';
       case 1:
-        return 'bg-emerald-200';
+        return 'heatmap-lvl-1 bg-emerald-200';
       case 2:
-        return 'bg-emerald-400';
+        return 'heatmap-lvl-2 bg-emerald-400';
       case 3:
-        return 'bg-emerald-600';
+        return 'heatmap-lvl-3 bg-emerald-600';
       case 4:
-        return 'bg-emerald-800';
+        return 'heatmap-lvl-4 bg-emerald-800';
     }
   };
 
@@ -768,12 +770,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
-      {/* Compact 30-Day Consistency Heatmap */}
-      <section className="rounded-3xl border border-stone-200 bg-white p-4 shadow-xs">
+      {/* Compact 30-Day Consistency Heatmap (tappable entry to Learning Analytics) */}
+      <button
+        type="button"
+        onClick={onOpenAnalytics}
+        aria-label="Open Learning Analytics"
+        className="block w-full rounded-3xl border border-stone-200 bg-white p-4 text-left shadow-xs transition active:scale-[0.985]"
+      >
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-stone-500">
+            <h2 className="flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-stone-500">
               30-Day Consistency
+              <ChevronRight className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
             </h2>
             <p className="mt-0.5 text-[11px] text-stone-500">
               <strong className="text-slate-900">{stats.activeDays30}</strong> active day
@@ -800,7 +808,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
           ))}
         </div>
-      </section>
+      </button>
 
       <StreakModal open={streakOpen} onClose={() => setStreakOpen(false)} streak={streak} />
     </div>

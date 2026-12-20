@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stopAudio } from './services/audioService';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from './db/database';
+import { db, ensureTodayMasterySnapshot } from './db/database';
 import { seedDatabaseIfNeeded } from './db/seed';
 import { BottomNav, type TabId } from './components/BottomNav';
 import { BackNavigationProvider, BackNavigationScope } from './context/BackNavigationContext';
@@ -12,6 +12,7 @@ import { SpiderVerseToast } from './components/SpiderVerseToast';
 import { LearnedWordsModal } from './components/LearnedWordsModal';
 import type { CefrLevel, VocabItem } from './db/database';
 import { HomeView } from './views/HomeView';
+import { LearningAnalyticsView } from './views/LearningAnalyticsView';
 import { LearnView } from './views/LearnView';
 import { VocabCheckView } from './views/VocabCheckView';
 import { MilestonesView } from './views/MilestonesView';
@@ -53,6 +54,7 @@ export const App: React.FC = () => {
   const [spiderToastWord, setSpiderToastWord] = useState<VocabItem | null>(null);
   const [focusLearnWordId, setFocusLearnWordId] = useState<number | null>(null);
   const [learnedModalLevel, setLearnedModalLevel] = useState<CefrLevel | null>(null);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [pendingLearnLevel, setPendingLearnLevel] = useState<CefrLevel | null>(null);
   const [pendingTestLevel, setPendingTestLevel] = useState<CefrLevel | null>(null);
 
@@ -87,6 +89,8 @@ export const App: React.FC = () => {
     if (prefs.enabled) {
       void scheduleDailyReminder(prefs.hour, prefs.minute).catch(() => {});
     }
+
+    void ensureTodayMasterySnapshot().catch(() => {});
 
     return () => {
       cleanup?.();
@@ -182,6 +186,7 @@ export const App: React.FC = () => {
                 onOpenMistakes={handleOpenMistakes}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenLevelModal={(lvl) => setLearnedModalLevel(lvl)}
+                onOpenAnalytics={() => setAnalyticsOpen(true)}
                 activeMistakesCount={activeMistakesCount}
               />
             )}
@@ -265,6 +270,10 @@ export const App: React.FC = () => {
             setMistakesOpen(false);
             setMistakesAutoDrill(false);
           }}
+        />
+        <LearningAnalyticsView
+          open={analyticsOpen}
+          onClose={() => setAnalyticsOpen(false)}
         />
       </div>
     </div>

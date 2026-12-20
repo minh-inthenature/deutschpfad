@@ -246,6 +246,40 @@ html[data-theme="warm-forest"] button:disabled {
   opacity: 0.48;
 }
 
+/* Analytics screen & distinct sage-green heatmap intensity steps */
+html[data-theme="warm-forest"] .analytics-screen {
+  background-color: var(--forest-bg);
+}
+html[data-theme="warm-forest"] .wf-accent-ink {
+  color: var(--forest-accent);
+}
+html[data-theme="warm-forest"] .heatmap-lvl-0 {
+  background-color: rgba(40, 49, 44, 0.85) !important;
+  color: var(--forest-muted) !important;
+}
+html[data-theme="warm-forest"] .heatmap-lvl-1 {
+  background-color: rgba(117, 181, 150, 0.22) !important;
+  color: var(--forest-text) !important;
+}
+html[data-theme="warm-forest"] .heatmap-lvl-2 {
+  background-color: rgba(117, 181, 150, 0.45) !important;
+  color: var(--forest-text) !important;
+}
+html[data-theme="warm-forest"] .heatmap-lvl-3 {
+  background-color: rgba(117, 181, 150, 0.72) !important;
+  color: var(--forest-accent-on) !important;
+}
+html[data-theme="warm-forest"] .heatmap-lvl-4 {
+  background-color: var(--forest-success) !important;
+  color: var(--forest-accent-on) !important;
+}
+
+/* Distinct FSRS rating chart segments (Analytics) */
+html[data-theme="warm-forest"] .rating-seg-again { background-color: var(--forest-error) !important; }
+html[data-theme="warm-forest"] .rating-seg-hard { background-color: var(--forest-warning) !important; }
+html[data-theme="warm-forest"] .rating-seg-good { background-color: var(--forest-success) !important; }
+html[data-theme="warm-forest"] .rating-seg-easy { background-color: var(--forest-info) !important; }
+
 /* Bottom navigation: calm surface + subtle low-opacity rounded terracotta indicator */
 html[data-theme="warm-forest"] .bottom-nav {
   background-color: var(--forest-surface);

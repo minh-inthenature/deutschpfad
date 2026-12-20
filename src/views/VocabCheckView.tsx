@@ -37,6 +37,7 @@ import {
   recordGrammarReviewSession,
   recordMistakeCorrect,
   recordStudyActivity,
+  recordVocabReviewEvent,
   type CefrLevel,
   type GermanArticle,
   type ReviewRating,
@@ -733,6 +734,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       const wasNew = card.status === 'new';
       const sm2 = computeSm2Update(card, result.isCorrect ? 'good' : 'again');
       await db.vocab.update(card.id, sm2);
+      await recordVocabReviewEvent(card, result.isCorrect ? 'good' : 'again', sm2.status);
 
       if (result.isCorrect) {
         await recordMistakeCorrect({
@@ -821,6 +823,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     const itemTitle = formatWordWithArticle(currentCard.article, currentCard.german);
 
     await db.vocab.update(currentCard.id, sm2);
+    await recordVocabReviewEvent(currentCard, rating, sm2.status);
 
     await recordStudyActivity({
       reviewsCompleted: 1,
@@ -892,6 +895,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     const itemTitle = formatWordWithArticle(currentCard.article, currentCard.german);
 
     await db.vocab.update(currentCard.id, sm2);
+    await recordVocabReviewEvent(currentCard, isCorrect ? 'good' : 'again', sm2.status);
     if (isCorrect) {
       await recordMistakeCorrect({
         vocabId: currentCard.id,
@@ -956,6 +960,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     const sm2 = computeSm2Update(currentCard, isCorrect ? 'good' : 'again');
     const itemTitle = formatWordWithArticle(currentCard.article, currentCard.german);
     await db.vocab.update(currentCard.id, sm2);
+    await recordVocabReviewEvent(currentCard, isCorrect ? 'good' : 'again', sm2.status);
 
     if (isCorrect) {
       await recordMistakeCorrect({

@@ -20,6 +20,7 @@ import {
   logMistake,
   recordMistakeCorrect,
   recordStudyActivity,
+  recordVocabReviewEvent,
   type CefrLevel,
   type GermanArticle,
   type VocabItem,
@@ -258,6 +259,7 @@ export const ArticlePluralDrill: React.FC<ArticlePluralDrillProps> = ({
     const sm2 = computeSm2Update(card, rating);
 
     await db.vocab.update(card.id, sm2);
+    await recordVocabReviewEvent(card, rating, sm2.status);
     await recordStudyActivity({
       reviewsCompleted: 1,
       wordsLearned: card.status === 'new' ? 1 : 0,
