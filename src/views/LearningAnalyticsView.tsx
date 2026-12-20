@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
@@ -40,7 +40,6 @@ import {
 } from '../components/AnalyticsCharts';
 
 interface LearningAnalyticsViewProps {
-  open: boolean;
   onClose: () => void;
 }
 
@@ -68,10 +67,9 @@ function heatmapCellColor(intensity: 0 | 1 | 2 | 3 | 4): string {
 }
 
 export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
-  open,
   onClose,
 }) => {
-  useBackHandler(open, onClose);
+  useBackHandler(true, onClose);
 
   const [range, setRange] = useState<AnalyticsRange>('30d');
   const [calendarMode, setCalendarMode] = useState<'month' | 'year'>('month');
@@ -81,9 +79,15 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
   const [forecastHorizon, setForecastHorizon] = useState<7 | 14 | 30>(14);
   const [forgottenOpen, setForgottenOpen] = useState(false);
   const yearScrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     let timer: number | undefined;
     const initStr = getTodayDateString();
     setTodayStr(initStr);
@@ -112,20 +116,20 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refreshDay);
     };
-  }, [open]);
+  }, []);
 
   useEffect(() => {
-    if (!open || calendarMode !== 'year') return;
+    if (calendarMode !== 'year') return;
     const el = yearScrollRef.current;
     if (el) {
       el.scrollLeft = el.scrollWidth;
     }
-  }, [open, calendarMode, todayStr]);
+  }, [calendarMode, todayStr]);
 
-  const vocab = useLiveQuery(() => (open ? db.vocab.toArray() : EMPTY_VOCAB), [open]) ?? EMPTY_VOCAB;
-  const studyLogs = useLiveQuery(() => (open ? db.studyLogs.toArray() : EMPTY_LOGS), [open]) ?? EMPTY_LOGS;
-  const reviewLogs = useLiveQuery(() => (open ? db.reviewLogs.toArray() : EMPTY_REVIEWS), [open]) ?? EMPTY_REVIEWS;
-  const mistakes = useLiveQuery(() => (open ? db.mistakeLogs.toArray() : EMPTY_MISTAKES), [open]) ?? EMPTY_MISTAKES;
+  const vocab = useLiveQuery(() => db.vocab.toArray(), []) ?? EMPTY_VOCAB;
+  const studyLogs = useLiveQuery(() => db.studyLogs.toArray(), []) ?? EMPTY_LOGS;
+  const reviewLogs = useLiveQuery(() => db.reviewLogs.toArray(), []) ?? EMPTY_REVIEWS;
+  const mistakes = useLiveQuery(() => db.mistakeLogs.toArray(), []) ?? EMPTY_MISTAKES;
 
   const summary = useMemo(
     () => computeAnalyticsSummary({ vocab, studyLogs, reviewLogs, range, todayStr }),
@@ -180,8 +184,6 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
     [vocab, forecastHorizon, todayStr],
   );
 
-  if (!open) return null;
-
   const activeRangeLabel =
     ANALYTICS_RANGE_OPTIONS.find((opt) => opt.id === range)?.label ?? 'Last 30 days';
 
@@ -201,14 +203,12 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
       aria-label="Learning Analytics"
-      className="analytics-screen sv-fullscreen-bg fixed inset-0 z-50 overflow-y-auto bg-[#faf9f6]"
+      className="app-shell flex h-dvh w-full justify-center overflow-hidden bg-[#f1efe9]"
     >
-      <div className="mx-auto min-h-dvh w-full max-w-md pb-10">
-        {/* Sticky Header */}
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-stone-200 bg-white/95 px-4 pt-safe pb-3 backdrop-blur-sm">
+      <div className="analytics-screen flex h-full w-full max-w-md flex-col overflow-hidden bg-paper shadow-xl ring-1 ring-stone-900/10">
+        {/* Fixed Header */}
+        <header className="sv-lesson-header flex shrink-0 items-center gap-3 px-4 pt-safe pb-3">
           <button
             type="button"
             onClick={onClose}
@@ -227,7 +227,12 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
           </div>
         </header>
 
-        <div className="space-y-4 px-4 pt-4">
+        {/* Dedicated Independent Scroll Container */}
+        <main
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain"
+        >
+          <div className="space-y-4 px-4 pt-4 pb-[calc(2.5rem+var(--safe-bottom))]">
           {/* Time Range Filter Pills */}
           <div
             role="group"
@@ -827,7 +832,8 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
               Based on current FSRS due dates; excludes future new words and rescheduling.
             </p>
           </section>
-        </div>
+          </div>
+        </main>
       </div>
     </div>
   );

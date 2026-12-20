@@ -169,7 +169,6 @@ html[data-theme="spiderverse"] .pt-safe { padding-top: calc(var(--safe-top) + 12
 /* Thin geometric spider-web corner accents (4–5% opacity) & faint burgundy radial lighting */
 html[data-theme="spiderverse"] .bg-paper,
 html[data-theme="spiderverse"] .analytics-screen {
-  position: relative;
   background-color: var(--noir-bg);
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke='%23E06B7D' stroke-opacity='0.05' stroke-width='0.9'%3E%3Cpath d='M220 0L60 160M220 0L12 88M220 0L132 208M220 0L0 20M220 0L200 220'/%3E%3Cpath d='M188 0Q188 32 220 32M152 0Q154 68 220 68M112 0Q118 106 220 108M68 0Q78 148 220 152'/%3E%3C/g%3E%3C/svg%3E"),

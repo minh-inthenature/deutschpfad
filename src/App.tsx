@@ -25,14 +25,22 @@ import {
   scheduleDailyReminder,
 } from './services/notificationService';
 
+type SecondaryScreen = 'analytics';
+
 export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setCurrentTab] = useState<TabId>('home');
+  const [secondaryScreen, setSecondaryScreen] = useState<SecondaryScreen | null>(null);
+  const isAnalyticsScreen = secondaryScreen === 'analytics';
   const [visitedStudyTabs, setVisitedStudyTabs] = useState<Set<TabId>>(() => new Set());
   const currentTabRef = useRef<TabId>('home');
   const studyScroll = useRef<Partial<Record<TabId, number>>>({});
+  const homeScrollYRef = useRef(0);
+  const restoreHomeScrollRef = useRef(false);
   const setActiveTab = useCallback((next: TabId) => {
+    restoreHomeScrollRef.current = false;
+    setSecondaryScreen(null);
     const previous = currentTabRef.current;
     if (previous === next) return;
     if (previous === 'learn' || previous === 'vocab-check') {
@@ -54,7 +62,6 @@ export const App: React.FC = () => {
   const [spiderToastWord, setSpiderToastWord] = useState<VocabItem | null>(null);
   const [focusLearnWordId, setFocusLearnWordId] = useState<number | null>(null);
   const [learnedModalLevel, setLearnedModalLevel] = useState<CefrLevel | null>(null);
-  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [pendingLearnLevel, setPendingLearnLevel] = useState<CefrLevel | null>(null);
   const [pendingTestLevel, setPendingTestLevel] = useState<CefrLevel | null>(null);
 
@@ -73,6 +80,8 @@ export const App: React.FC = () => {
     let cleanup: (() => void) | null = null;
     void registerNotificationActionListener((route, vocabId) => {
       if (route === 'mistakes') {
+        restoreHomeScrollRef.current = true;
+        setSecondaryScreen(null);
         setMistakesAutoDrill(true);
         setMistakesOpen(true);
       } else if (route === 'vocab-check') {
@@ -127,6 +136,36 @@ export const App: React.FC = () => {
     window.scrollTo(0, studyScroll.current[activeTab] ?? 0);
   }, [activeTab]);
 
+  useLayoutEffect(() => {
+    if (secondaryScreen === 'analytics') {
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (restoreHomeScrollRef.current) {
+      restoreHomeScrollRef.current = false;
+      const targetY = homeScrollYRef.current;
+      window.scrollTo(0, targetY);
+      const rafId = window.requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - targetY) > 1) {
+          window.scrollTo(0, targetY);
+        }
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+  }, [secondaryScreen]);
+
+  const handleOpenAnalytics = useCallback(() => {
+    homeScrollYRef.current = window.scrollY;
+    restoreHomeScrollRef.current = false;
+    setSecondaryScreen('analytics');
+    void hapticTap();
+  }, []);
+
+  const handleCloseAnalytics = useCallback(() => {
+    restoreHomeScrollRef.current = true;
+    setSecondaryScreen(null);
+  }, []);
+
   const handleOpenMilestone = useCallback((code: string) => {
     setPendingMilestoneCode(code);
     setActiveTab('milestones');
@@ -169,7 +208,8 @@ export const App: React.FC = () => {
 
   return (
     <BackNavigationProvider activeTab={activeTab} onGoHome={() => setActiveTab('home')}>
-      <div className="app-shell min-h-dvh w-full bg-[#f1efe9]">
+      <div hidden={isAnalyticsScreen} className="app-shell min-h-dvh w-full bg-[#f1efe9]">
+      <BackNavigationScope active={!isAnalyticsScreen}>
       {/* Opaque top safe-area barrier so scrolled/shifted content never bleeds under status bar */}
       <div
         aria-hidden="true"
@@ -186,7 +226,7 @@ export const App: React.FC = () => {
                 onOpenMistakes={handleOpenMistakes}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenLevelModal={(lvl) => setLearnedModalLevel(lvl)}
-                onOpenAnalytics={() => setAnalyticsOpen(true)}
+                onOpenAnalytics={handleOpenAnalytics}
                 activeMistakesCount={activeMistakesCount}
               />
             )}
@@ -271,12 +311,12 @@ export const App: React.FC = () => {
             setMistakesAutoDrill(false);
           }}
         />
-        <LearningAnalyticsView
-          open={analyticsOpen}
-          onClose={() => setAnalyticsOpen(false)}
-        />
       </div>
+      </BackNavigationScope>
     </div>
+    {isAnalyticsScreen && (
+      <LearningAnalyticsView onClose={handleCloseAnalytics} />
+    )}
     </BackNavigationProvider>
   );
 };
