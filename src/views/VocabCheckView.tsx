@@ -1501,7 +1501,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                 flipCard();
               }
             }}
-            className="cursor-pointer rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition active:scale-[0.99]"
+            className="noir-vocab-card cursor-pointer rounded-3xl border border-stone-200 bg-white p-6 shadow-sm transition active:scale-[0.99]"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1754,7 +1754,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       {/* ==================== ARTICLE TAP ==================== */}
       {currentCard && currentVocabVariant === 'article' && (
         <div className="space-y-4">
-          <div className="rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-sm">
+          <div className="noir-vocab-card rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-sm">
             <div className="flex items-center justify-between">
               <span
                 className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${getLevelStyle(currentCard.level)}`}
@@ -1861,7 +1861,7 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
       {/* ==================== TYPE & SPELL ==================== */}
       {currentCard && currentVocabVariant === 'spell' && (
         <form onSubmit={(e) => void handleCheckSpelling(e)} className="space-y-3">
-          <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div className="noir-vocab-card rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <span
                 className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${getLevelStyle(currentCard.level)}`}

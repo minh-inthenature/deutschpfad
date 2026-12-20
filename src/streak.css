@@ -32,15 +32,15 @@ html:is(.dark, [data-theme="dark"]) {
 }
 
 html[data-theme="spiderverse"] {
-  --streak-accent: #ff9c87;
-  --streak-soft: #261619;
-  --streak-completed: #ff9c87;
-  --streak-on-completed: #340d0c;
-  --streak-flame-tip: #ffc36a;
-  --streak-flame-base: #f35454;
-  --study-progress-track: #393137;
-  --study-reviews-fill: #f57b76;
-  --study-words-fill: #b7b6e3;
+  --streak-accent: #E06B7D;
+  --streak-soft: rgba(190, 48, 72, 0.14);
+  --streak-completed: #BE3048;
+  --streak-on-completed: #FDF8F9;
+  --streak-flame-tip: #E06B7D;
+  --streak-flame-base: #BE3048;
+  --study-progress-track: #261F27;
+  --study-reviews-fill: #BE3048;
+  --study-words-fill: #AC8193;
 }
 
 html[data-theme="warm-forest"] {

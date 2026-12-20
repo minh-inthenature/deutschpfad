@@ -22,28 +22,28 @@ const SpiderMaskEmblem: React.FC = () => (
       cy="46"
       rx="26"
       ry="33"
-      fill="#111113"
-      stroke="#C81D25"
-      strokeWidth="3.5"
+      fill="#151318"
+      stroke="#BE3048"
+      strokeWidth="2.8"
     />
     <path
       d="M40 13V79M15 46H65M22 23L58 69M58 23L22 69"
-      stroke="#3A080C"
-      strokeWidth="1.5"
-      opacity="0.7"
+      stroke="#30232B"
+      strokeWidth="1.2"
+      opacity="0.85"
     />
     <path
       d="M36 44L19 32C17 44 24 53 35 51Z"
-      fill="#FFFFFF"
-      stroke="#050505"
-      strokeWidth="2.5"
+      fill="#F0E8EB"
+      stroke="#09090C"
+      strokeWidth="2"
       strokeLinejoin="round"
     />
     <path
       d="M44 44L61 32C63 44 56 53 45 51Z"
-      fill="#FFFFFF"
-      stroke="#050505"
-      strokeWidth="2.5"
+      fill="#F0E8EB"
+      stroke="#09090C"
+      strokeWidth="2"
       strokeLinejoin="round"
     />
   </svg>
@@ -124,71 +124,53 @@ export const SpiderVerseToast: React.FC<SpiderVerseToastProps> = ({
       <div className="spiderverse-enter relative">
         <div
           aria-hidden="true"
-          className="spiderverse-panel-clip pointer-events-none absolute inset-0 translate-x-[-3px] translate-y-[3px] bg-[#9E141E]"
+          className="spiderverse-panel-clip pointer-events-none absolute inset-0 translate-x-[-2px] translate-y-[2px] bg-[#BE3048]/35"
         />
 
-        {/* Main skewed hand-inked matte pitch-black & crimson comic panel */}
+        {/* Restrained Scarlet Noir panel */}
         <div
-          style={{ backgroundColor: '#111113' }}
-          className="spiderverse-panel-clip relative overflow-hidden border-[2.5px] border-[#2E0B0E] p-3.5 text-[#F5F5F5]"
+          style={{ backgroundColor: '#151318' }}
+          className="spiderverse-panel-clip relative overflow-hidden border border-[#30232B] p-3.5 text-[#F0E8EB] shadow-lg"
         >
-          {/* Top-left tilted crimson comic caption box + close button */}
           <div className="mb-2 flex items-start justify-between gap-2">
-            <div
-              style={{
-                transform: 'rotate(-1.5deg)',
-                fontFamily: "'Bangers', 'Impact', 'Arial Black', sans-serif",
-              }}
-              className="inline-block border border-[#C81D25] bg-[#9E141E] px-2.5 py-0.5 text-[10px] font-black tracking-wider text-white uppercase"
-            >
-              MEANWHILE IN YOUR LEARN LIST...
+            <div className="inline-block rounded-md border border-[#BE3048]/40 bg-[#BE3048]/15 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#E06B7D] uppercase">
+              Learn List Reminder
             </div>
             <button
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss notification"
-              className="flex h-6 w-6 shrink-0 items-center justify-center border border-[#3A0D11] bg-[#161618] text-[#F5F5F5] transition hover:bg-[#9E141E] active:scale-90"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#30232B] bg-[#1E1A21] text-[#F0E8EB] transition hover:border-[#BE3048] active:scale-90"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
           <div className="relative flex items-center gap-3">
-            {/* Left Comic Badge */}
-            <div className="relative flex shrink-0 flex-col items-center pr-2">
+            <div className="relative flex shrink-0 flex-col items-center pr-1">
               <SpiderMaskEmblem />
-              <span
-                style={{
-                  fontFamily: "'Bangers', 'Impact', 'Arial Black', sans-serif",
-                }}
-                className="mt-0.5 -rotate-3 text-[10px] font-black tracking-wider text-[#EF4444]"
-              >
-                ⚡ THWIP!
-              </span>
             </div>
 
-            {/* Subtle Crimson Slash Divider */}
             <div
               aria-hidden="true"
-              className="h-16 w-[2px] shrink-0 rotate-[12deg] bg-[#9E141E]"
+              className="h-14 w-px shrink-0 bg-[#30232B]"
             />
 
-            {/* Right Vocabulary Content */}
+            {/* Vocabulary Content */}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-editorial text-2xl font-bold tracking-tight text-[#F5F5F5]">
+              <p className="truncate font-editorial text-2xl font-bold tracking-tight text-[#F0E8EB]">
                 {fullWord}
               </p>
-              <p className="mt-0.5 truncate text-xs font-medium text-[#A1A1AA]">
+              <p className="mt-0.5 truncate text-xs font-medium text-[#9B929E]">
                 {meaningText}
               </p>
 
-              {/* Minimal Controls: Icon-only speaker + sharp DRILL -> button */}
               <div className="mt-2.5 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void speakGerman(fullWord)}
                   aria-label="Pronounce word"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#3A0D11] bg-[#161618] text-[#F5F5F5] transition active:scale-90"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#30232B] bg-[#1E1A21] text-[#F0E8EB] transition active:scale-90"
                 >
                   <Volume2 className="h-4 w-4" />
                 </button>
@@ -196,9 +178,9 @@ export const SpiderVerseToast: React.FC<SpiderVerseToastProps> = ({
                 <button
                   type="button"
                   onClick={() => onDrill(word)}
-                  className="border border-[#C81D25] bg-[#9E141E] px-3 py-1 text-xs font-extrabold tracking-wider text-white uppercase transition hover:bg-[#C81D25] active:scale-95"
+                  className="rounded-lg border border-[#BE3048] bg-[#BE3048] px-3 py-1 text-xs font-extrabold tracking-wider text-[#FDF8F9] uppercase transition hover:bg-[#A8273D] active:scale-95"
                 >
-                  DRILL -&gt;
+                  Drill →
                 </button>
               </div>
             </div>

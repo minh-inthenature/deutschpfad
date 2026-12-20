@@ -7,7 +7,7 @@ export type ThemeMode = 'polished' | 'dark' | 'spiderverse' | 'warm-forest';
 export const THEME_NAMES: Record<ThemeMode, string> = {
   polished: 'Polished',
   dark: 'Dark',
-  spiderverse: 'Spider-Verse Dark',
+  spiderverse: 'Scarlet Noir',
   'warm-forest': 'Warm Forest',
 };
 
@@ -21,7 +21,7 @@ export const NEXT_THEME: Record<ThemeMode, ThemeMode> = {
 const THEME_BAR_COLOR: Record<ThemeMode, string> = {
   polished: '#FAF8F5',
   dark: '#14171D',
-  spiderverse: '#050505',
+  spiderverse: '#09090C',
   'warm-forest': '#0F1412',
 };
 

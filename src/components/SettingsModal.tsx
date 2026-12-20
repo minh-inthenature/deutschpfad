@@ -413,17 +413,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     data-theme-preview="spiderverse"
                     className={`flex flex-col items-start rounded-2xl border p-3 text-left transition ${
                       theme === 'spiderverse'
-                        ? 'border-[#C81D25] ring-2 ring-[#9E141E]/40'
-                        : 'border-[#2E0B0E] opacity-85 hover:opacity-100'
+                        ? 'border-[#BE3048] ring-2 ring-[#BE3048]/35'
+                        : 'border-[#30232B] opacity-85 hover:opacity-100'
                     }`}
-                    style={{ backgroundColor: '#050505', color: '#F5F5F5' }}
+                    style={{ backgroundColor: '#151318', color: '#F0E8EB' }}
                   >
                     <div className="flex w-full items-center justify-between">
                       <SpiderMaskMiniIcon className="h-4 w-4" />
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#C81D25]" />
+                      <span className="noir-preview-swatch h-2.5 w-2.5 rounded-full bg-[#BE3048]" />
                     </div>
-                    <p className="mt-2 text-xs font-extrabold">Spider-Verse Dark</p>
-                    <p className="text-[10px] text-zinc-400">Pitch-black &amp; crimson</p>
+                    <p className="mt-2 text-xs font-extrabold">Scarlet Noir</p>
+                    <p className="noir-preview-note text-[10px] text-[#9B929E]">Charcoal &amp; scarlet</p>
                   </button>
                   <button
                     type="button"

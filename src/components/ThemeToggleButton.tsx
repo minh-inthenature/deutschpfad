@@ -16,7 +16,7 @@ export const SpiderMaskMiniIcon: React.FC<{ className?: string }> = ({
       cy="12"
       rx="8"
       ry="9.5"
-      fill="#E23636"
+      fill="#BE3048"
       stroke="currentColor"
       strokeWidth="1.6"
     />
@@ -43,7 +43,7 @@ export const ThemeToggleButton: React.FC = () => {
       title={THEME_NAMES[theme]}
       className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-2xs transition active:scale-90 ${
         isSpider
-          ? 'border-[#3A0D11] bg-[#161618] text-[#C81D25]'
+          ? 'border-[#30232B] bg-[#1E1A21] text-[#E06B7D]'
           : 'border-stone-200 bg-white text-amber-600 hover:bg-stone-50'
       }`}
     >

@@ -1,0 +1,556 @@
+:root {
+  /* Scarlet Noir centralized palette tokens */
+  --noir-bg: #09090C;
+  --noir-surface: #151318;
+  --noir-elevated: #1E1A21;
+  --noir-border: #30232B;
+  --noir-accent: #BE3048;
+  --noir-accent-hover: #A8273D;
+  --noir-accent-on: #FDF8F9;
+  --noir-accent-soft: rgba(190, 48, 72, 0.14);
+  --noir-highlight: #E06B7D;
+  --noir-secondary: #AC8193;
+  --noir-secondary-soft: rgba(172, 129, 147, 0.14);
+  --noir-text: #F0E8EB;
+  --noir-muted: #9B929E;
+  --noir-success: #79BBA6;
+  --noir-success-ink: #8FCBB8;
+  --noir-success-soft: rgba(121, 187, 166, 0.14);
+  --noir-warning: #CCA66F;
+  --noir-warning-soft: rgba(204, 166, 111, 0.14);
+  --noir-info: #8DA9CA;
+  --noir-info-soft: rgba(141, 169, 202, 0.14);
+  --noir-error: #D45B6E;
+  --noir-error-hover: #BF4C5E;
+  --noir-error-ink: #E88B9A;
+  --noir-error-soft: rgba(190, 48, 72, 0.16);
+
+  /* German grammatical gender tokens (subdued Scarlet Noir harmony) */
+  --noir-der: #8DA9CA;
+  --noir-der-bg: #171F2A;
+  --noir-die: #E06B7D;
+  --noir-die-bg: #29161D;
+  --noir-das: #79BBA6;
+  --noir-das-bg: #14231F;
+}
+
+/* ==================== SCARLET NOIR (replaces legacy Spider-Verse visual theme) ==================== */
+html[data-theme="spiderverse"] {
+  color-scheme: dark;
+  --paper-bg: var(--noir-bg);
+  --sv-header-bg: var(--noir-surface);
+  --sv-header-border: var(--noir-border);
+  --sv-header-text: var(--noir-text);
+  --sv-inline-code-bg: var(--noir-accent-soft);
+  --sv-inline-code-border: rgba(190, 48, 72, 0.32);
+  --sv-inline-code-text: var(--noir-highlight);
+  --sv-card-bg: var(--noir-surface);
+  --sv-card-border: var(--noir-border);
+  --sv-inset-bg: var(--noir-elevated);
+  --sv-inset-border: var(--noir-border);
+  --sv-text-main: var(--noir-text);
+  --sv-text-muted: var(--noir-muted);
+  --sv-text-accent: var(--noir-highlight);
+  --sv-primary-bg: var(--noir-accent);
+  --sv-primary-border: var(--noir-accent);
+  --sv-primary-text: var(--noir-accent-on);
+  --sv-cta-soft-bg: var(--noir-accent-soft);
+  --sv-cta-soft-border: var(--noir-border);
+  --sv-cta-soft-text: var(--noir-highlight);
+  --sv-divider: var(--noir-border);
+  --sv-spotlight-bg: var(--noir-secondary-soft);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+
+  /* Palette aliases keep every tab, modal, drill, dictionary & analytics screen cohesive */
+  --color-white: var(--noir-text);
+  --color-black: var(--noir-bg);
+  --color-stone-50: var(--noir-elevated);
+  --color-stone-100: var(--noir-elevated);
+  --color-stone-200: var(--noir-border);
+  --color-stone-300: rgba(172, 129, 147, 0.28);
+  --color-stone-400: var(--noir-muted);
+  --color-stone-500: var(--noir-muted);
+  --color-stone-600: var(--noir-muted);
+  --color-stone-700: var(--noir-text);
+  --color-stone-900: var(--noir-bg);
+  --color-zinc-400: var(--noir-muted);
+  --color-slate-100: var(--noir-bg);
+  --color-slate-600: var(--noir-muted);
+  --color-slate-700: var(--noir-muted);
+  --color-slate-800: var(--noir-text);
+  --color-slate-900: var(--noir-text);
+  --color-slate-950: var(--noir-text);
+
+  /* Info / Easy rating: desaturated steel blue */
+  --color-blue-50: var(--noir-info-soft);
+  --color-blue-100: var(--noir-info-soft);
+  --color-blue-200: rgba(141, 169, 202, 0.28);
+  --color-blue-300: rgba(141, 169, 202, 0.36);
+  --color-blue-400: var(--noir-info);
+  --color-blue-500: var(--noir-info);
+  --color-blue-600: var(--noir-info);
+  --color-blue-700: var(--noir-info);
+  --color-blue-800: var(--noir-info);
+  --color-blue-900: var(--noir-info);
+  --color-blue-950: var(--noir-info);
+  --color-indigo-50: var(--noir-info-soft);
+  --color-indigo-100: var(--noir-info-soft);
+  --color-indigo-200: rgba(141, 169, 202, 0.28);
+  --color-indigo-800: var(--noir-info);
+  --color-indigo-900: var(--noir-info);
+
+  /* Warning / Hard rating: muted antique amber */
+  --color-amber-50: var(--noir-warning-soft);
+  --color-amber-100: var(--noir-warning-soft);
+  --color-amber-200: rgba(204, 166, 111, 0.28);
+  --color-amber-300: rgba(204, 166, 111, 0.36);
+  --color-amber-400: var(--noir-warning);
+  --color-amber-500: var(--noir-warning);
+  --color-amber-600: var(--noir-warning);
+  --color-amber-700: var(--noir-warning);
+  --color-amber-800: var(--noir-warning);
+  --color-amber-900: var(--noir-warning);
+  --color-amber-950: var(--noir-warning);
+  --color-orange-50: var(--noir-warning-soft);
+  --color-orange-300: rgba(204, 166, 111, 0.36);
+  --color-orange-600: var(--noir-warning);
+  --color-orange-800: var(--noir-warning);
+
+  /* Secondary / dusty rose accents (avoid excessive purple) */
+  --color-purple-50: var(--noir-secondary-soft);
+  --color-purple-200: rgba(172, 129, 147, 0.28);
+  --color-purple-800: var(--noir-secondary);
+
+  /* Error / Again rating / primary scarlet highlights */
+  --color-red-50: var(--noir-error-soft);
+  --color-red-100: var(--noir-error-soft);
+  --color-red-200: rgba(190, 48, 72, 0.30);
+  --color-red-300: rgba(224, 107, 125, 0.38);
+  --color-red-400: var(--noir-highlight);
+  --color-red-500: var(--noir-highlight);
+  --color-red-600: var(--noir-error);
+  --color-red-700: var(--noir-error-ink);
+  --color-red-800: var(--noir-error-ink);
+  --color-red-900: var(--noir-error-ink);
+  --color-red-950: var(--noir-error-ink);
+  --color-rose-50: var(--noir-secondary-soft);
+  --color-rose-200: rgba(172, 129, 147, 0.28);
+  --color-rose-800: var(--noir-secondary);
+
+  /* Success / Mastery / Good rating: jade green */
+  --color-emerald-50: var(--noir-success-soft);
+  --color-emerald-200: rgba(121, 187, 166, 0.28);
+  --color-emerald-300: rgba(121, 187, 166, 0.36);
+  --color-emerald-400: var(--noir-success-ink);
+  --color-emerald-500: var(--noir-success);
+  --color-emerald-600: var(--noir-success);
+  --color-emerald-700: var(--noir-success-ink);
+  --color-emerald-800: var(--noir-success-ink);
+  --color-emerald-900: var(--noir-success-ink);
+  --color-emerald-950: var(--noir-success-ink);
+  --color-teal-50: var(--noir-success-soft);
+  --color-teal-200: rgba(121, 187, 166, 0.28);
+  --color-teal-600: var(--noir-success);
+  --color-teal-800: var(--noir-success-ink);
+  --color-green-100: var(--noir-success-soft);
+  --color-green-800: var(--noir-success-ink);
+}
+
+html[data-theme="spiderverse"],
+html[data-theme="spiderverse"] :is(body, #root, .app-shell, .app-frame, .sv-safe-top-barrier) {
+  background-color: var(--noir-bg);
+  color: var(--noir-text);
+}
+
+html[data-theme="spiderverse"] .sv-safe-top-barrier { height: var(--safe-top); }
+html[data-theme="spiderverse"] .pt-safe { padding-top: calc(var(--safe-top) + 12px); }
+
+/* Thin geometric spider-web corner accents (4–5% opacity) & faint burgundy radial lighting */
+html[data-theme="spiderverse"] .bg-paper,
+html[data-theme="spiderverse"] .analytics-screen {
+  position: relative;
+  background-color: var(--noir-bg);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke='%23E06B7D' stroke-opacity='0.05' stroke-width='0.9'%3E%3Cpath d='M220 0L60 160M220 0L12 88M220 0L132 208M220 0L0 20M220 0L200 220'/%3E%3Cpath d='M188 0Q188 32 220 32M152 0Q154 68 220 68M112 0Q118 106 220 108M68 0Q78 148 220 152'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%23AC8193' stroke-opacity='0.04' stroke-width='0.9'%3E%3Cpath d='M0 180L130 50M0 180L165 110M0 180L70 15M0 180L178 160'/%3E%3Cpath d='M0 146Q34 146 34 180M0 108Q72 108 72 180M0 68Q112 68 112 180'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(ellipse 65% 38% at 96% 0%, rgba(190, 48, 72, 0.08), transparent 70%),
+    radial-gradient(ellipse 55% 35% at 0% 100%, rgba(172, 129, 147, 0.05), transparent 70%);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+  background-position: right top, left bottom, right top, left bottom;
+  background-size: 220px 220px, 180px 180px, 100% 420px, 100% 380px;
+}
+
+/* Minimal elevation: crisp #30232B burgundy-tinted borders carry depth */
+html[data-theme="spiderverse"] :is(.shadow-2xs, .shadow-xs, .shadow-sm) {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+/* Surfaces */
+html[data-theme="spiderverse"] :is(.bg-white, .bg-white\/70, .bg-white\/85, .bg-white\/90) {
+  background-color: var(--noir-surface);
+}
+html[data-theme="spiderverse"] :is(.bg-white\/95, .bg-slate-700, .bg-slate-800, [role="dialog"]) {
+  background-color: var(--noir-elevated);
+}
+html[data-theme="spiderverse"] :is(.bg-\[\#f1efe9\], .bg-\[\#faf9f6\]) {
+  background-color: var(--noir-bg);
+}
+html[data-theme="spiderverse"] :is([role="dialog"].bg-\[\#faf9f6\], .sv-fullscreen-bg) {
+  background-color: var(--noir-bg);
+}
+html[data-theme="spiderverse"] :is(.bg-slate-950\/45, .bg-slate-950\/55) {
+  background-color: rgba(9, 9, 12, 0.78);
+}
+html[data-theme="spiderverse"] .bg-slate-950\/90 {
+  background-color: var(--noir-elevated);
+}
+
+/* Subtle scarlet top hairline accent on vocabulary cards */
+html[data-theme="spiderverse"] :is(.learn-swipe-card, .noir-vocab-card) {
+  position: relative;
+  overflow: hidden;
+}
+html[data-theme="spiderverse"] :is(.learn-swipe-card, .noir-vocab-card)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 2px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(190, 48, 72, 0.72) 28%,
+    rgba(224, 107, 125, 0.85) 50%,
+    rgba(190, 48, 72, 0.72) 72%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* Primary CTAs: Refined Scarlet (#BE3048) */
+html[data-theme="spiderverse"] :is(.wf-primary-cta, .sv-primary-cta, .bg-slate-900, .bg-slate-950,
+  .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-blue-900) {
+  background-color: var(--noir-accent);
+  border-color: var(--noir-accent);
+  color: var(--noir-accent-on);
+}
+html[data-theme="spiderverse"] :is(.wf-primary-cta, .sv-primary-cta, .bg-slate-900, .bg-slate-950,
+  .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-blue-900):is(:hover, :active) {
+  background-color: var(--noir-accent-hover);
+  color: var(--noir-accent-on);
+}
+
+/* Secondary amber / forecast bars keep antique gold tone rather than turning scarlet */
+html[data-theme="spiderverse"] :is(.bg-amber-400, .bg-amber-500, .bg-amber-600) {
+  background-color: var(--noir-warning);
+  color: var(--noir-bg);
+}
+
+/* Semantic error badges & dots */
+html[data-theme="spiderverse"] :is(.bg-red-600, .bg-red-700):not(.wf-primary-cta):not(.grammar-gender) {
+  background-color: var(--noir-accent);
+  color: var(--noir-accent-on);
+}
+html[data-theme="spiderverse"] .hover\:bg-red-800:hover {
+  background-color: var(--noir-accent-hover);
+  color: var(--noir-accent-on);
+}
+
+/* Mastery & positive progress: jade green */
+html[data-theme="spiderverse"] :is(.wf-progress-bar, .sv-progress-fill) {
+  background-color: var(--noir-success) !important;
+}
+html[data-theme="spiderverse"] :is(.bg-emerald-400, .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-teal-600):not(.grammar-gender) {
+  background-color: var(--noir-success);
+  color: var(--noir-bg);
+}
+
+html[data-theme="spiderverse"] :is(.hover\:bg-white:hover, .focus\:bg-white:focus) {
+  background-color: var(--noir-elevated);
+}
+html[data-theme="spiderverse"] .wf-accent-ink {
+  color: var(--noir-highlight);
+}
+html[data-theme="spiderverse"] button:disabled {
+  opacity: 0.48;
+}
+
+/* Distinct 5-level jade-green consistency heatmap steps */
+html[data-theme="spiderverse"] .heatmap-lvl-0 {
+  background-color: rgba(48, 35, 43, 0.72) !important;
+  color: var(--noir-muted) !important;
+}
+html[data-theme="spiderverse"] .heatmap-lvl-1 {
+  background-color: rgba(121, 187, 166, 0.22) !important;
+  color: var(--noir-text) !important;
+}
+html[data-theme="spiderverse"] .heatmap-lvl-2 {
+  background-color: rgba(121, 187, 166, 0.44) !important;
+  color: var(--noir-text) !important;
+}
+html[data-theme="spiderverse"] .heatmap-lvl-3 {
+  background-color: rgba(121, 187, 166, 0.70) !important;
+  color: var(--noir-bg) !important;
+}
+html[data-theme="spiderverse"] .heatmap-lvl-4 {
+  background-color: var(--noir-success) !important;
+  color: var(--noir-bg) !important;
+}
+
+/* Distinct FSRS rating chart segments (Analytics) */
+html[data-theme="spiderverse"] .rating-seg-again { background-color: var(--noir-error) !important; }
+html[data-theme="spiderverse"] .rating-seg-hard { background-color: var(--noir-warning) !important; }
+html[data-theme="spiderverse"] .rating-seg-good { background-color: var(--noir-success) !important; }
+html[data-theme="spiderverse"] .rating-seg-easy { background-color: var(--noir-info) !important; }
+
+/* Bottom navigation: dark charcoal surface + subtle scarlet active indicator */
+html[data-theme="spiderverse"] .bottom-nav {
+  background-color: var(--noir-surface);
+  border-color: var(--noir-border);
+  color: var(--noir-muted);
+}
+html[data-theme="spiderverse"] .bottom-nav-indicator > div {
+  background-color: var(--noir-accent-soft);
+  border: 1px solid rgba(190, 48, 72, 0.22);
+}
+html[data-theme="spiderverse"] nav [aria-current="page"] > :first-child,
+html[data-theme="spiderverse"] nav [aria-current="page"] > :last-child {
+  color: var(--noir-highlight);
+}
+html[data-theme="spiderverse"] nav .ring-white {
+  --tw-ring-color: var(--noir-surface);
+}
+
+/* Drill / settings segmented controls */
+html[data-theme="spiderverse"] :is(.sv-drill-track, .sv-fluency-track) {
+  background-color: var(--noir-bg);
+  border: 1px solid var(--noir-border);
+}
+html[data-theme="spiderverse"] :is(.sv-drill-tab, .sv-fluency-tab)[data-active="true"],
+html[data-theme="spiderverse"] [data-settings-tab][aria-pressed="true"] {
+  background-color: var(--noir-accent);
+  color: var(--noir-accent-on);
+}
+html[data-theme="spiderverse"] :is(.sv-drill-tab, .sv-fluency-tab)[data-active="false"] {
+  color: var(--noir-muted);
+}
+html[data-theme="spiderverse"] .sv-count-chip {
+  background-color: var(--noir-secondary-soft);
+  border-color: var(--noir-border);
+  color: var(--noir-text);
+}
+
+/* Inputs, focus rings & selection */
+html[data-theme="spiderverse"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  background-color: var(--noir-elevated);
+  border-color: var(--noir-border);
+  color: var(--noir-text);
+  accent-color: var(--noir-accent);
+}
+html[data-theme="spiderverse"] :is(input, textarea)::placeholder {
+  color: var(--noir-muted);
+  opacity: 1;
+}
+html[data-theme="spiderverse"] :is(button, input, textarea, select, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--noir-highlight);
+  outline-offset: 2px;
+}
+html[data-theme="spiderverse"] ::selection {
+  background-color: var(--noir-accent);
+  color: var(--noir-accent-on);
+}
+
+/* Distinct grammatical gender badges (der / die / das) */
+html[data-theme="spiderverse"] .grammar-der { color: var(--noir-der); }
+html[data-theme="spiderverse"] .grammar-die { color: var(--noir-die); }
+html[data-theme="spiderverse"] .grammar-das { color: var(--noir-das); }
+html[data-theme="spiderverse"] .grammar-gender.grammar-der {
+  background-color: var(--noir-der-bg) !important;
+  color: var(--noir-der) !important;
+  border-color: rgba(141, 169, 202, 0.28) !important;
+}
+html[data-theme="spiderverse"] .grammar-gender.grammar-die {
+  background-color: var(--noir-die-bg) !important;
+  color: var(--noir-die) !important;
+  border-color: rgba(224, 107, 125, 0.28) !important;
+}
+html[data-theme="spiderverse"] .grammar-gender.grammar-das {
+  background-color: var(--noir-das-bg) !important;
+  color: var(--noir-das) !important;
+  border-color: rgba(121, 187, 166, 0.28) !important;
+}
+
+/* Grammatical cases & formula role tokens */
+html[data-theme="spiderverse"] .sv-case-nom,
+html[data-theme="spiderverse"] .sv-token-subject {
+  background-color: var(--noir-info-soft) !important;
+  border-color: rgba(141, 169, 202, 0.30) !important;
+  color: var(--noir-info) !important;
+}
+html[data-theme="spiderverse"] .sv-case-akk,
+html[data-theme="spiderverse"] .sv-token-verb,
+html[data-theme="spiderverse"] .sv-token-negation {
+  background-color: var(--noir-error-soft) !important;
+  border-color: rgba(190, 48, 72, 0.32) !important;
+  color: var(--noir-error-ink) !important;
+}
+html[data-theme="spiderverse"] .sv-case-dat,
+html[data-theme="spiderverse"] .sv-token-object,
+html[data-theme="spiderverse"] .sv-token-timeplace {
+  background-color: var(--noir-success-soft) !important;
+  border-color: rgba(121, 187, 166, 0.30) !important;
+  color: var(--noir-success-ink) !important;
+}
+html[data-theme="spiderverse"] .sv-case-gen,
+html[data-theme="spiderverse"] .sv-token-case,
+html[data-theme="spiderverse"] .sv-token-ending {
+  background-color: var(--noir-warning-soft) !important;
+  border-color: rgba(204, 166, 111, 0.30) !important;
+  color: var(--noir-warning) !important;
+}
+html[data-theme="spiderverse"] .sv-token-prep,
+html[data-theme="spiderverse"] .sv-token-connector {
+  background-color: var(--noir-secondary-soft) !important;
+  border-color: rgba(172, 129, 147, 0.30) !important;
+  color: var(--noir-secondary) !important;
+}
+html[data-theme="spiderverse"] .sv-token-neutral {
+  background-color: var(--noir-elevated);
+  border-color: var(--noir-border);
+  color: var(--noir-text);
+}
+
+/* Interactive quiz / cloze / lesson progress states */
+html[data-theme="spiderverse"] :is(.sv-quiz-opt[data-state="correct"], .sv-quiz-feedback[data-correct="true"],
+  .sv-cloze-hit, .sv-chapter-progress[data-complete="true"], .sv-read-dot[data-read="true"],
+  .sv-mark-read-btn[data-read="true"], .sv-mask-cell[data-revealed="true"]) {
+  background-color: var(--noir-success-soft);
+  border-color: var(--noir-success);
+  color: var(--noir-success-ink);
+}
+html[data-theme="spiderverse"] :is(.sv-quiz-opt[data-state="wrong"], .sv-quiz-feedback[data-correct="false"],
+  .sv-cloze-miss) {
+  background-color: var(--noir-error-soft);
+  border-color: var(--noir-error);
+  color: var(--noir-error-ink);
+}
+html[data-theme="spiderverse"] :is(.sv-cloze-blank, .sv-callout[data-tone="warning"]) {
+  background-color: var(--noir-warning-soft);
+  border-color: var(--noir-warning);
+  color: var(--noir-warning);
+}
+
+/* Grammar markdown tables */
+html[data-theme="spiderverse"] :is(.sv-md-table-wrap, .sv-md-thead, .sv-md-table td, .sv-md-table th) {
+  border-color: var(--noir-border);
+  color: var(--noir-text);
+}
+html[data-theme="spiderverse"] .sv-md-thead tr {
+  background-color: var(--noir-elevated);
+}
+html[data-theme="spiderverse"] .sv-md-table tbody .sv-md-row:nth-child(even) {
+  background-color: var(--noir-elevated);
+}
+html[data-theme="spiderverse"] .sv-md-row.opacity-35 td {
+  color: var(--noir-muted);
+}
+
+/* Minimal web-inspired octagonal milestone badges */
+html[data-theme="spiderverse"] .sv-milestone-dot {
+  clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+  border-radius: 0 !important;
+}
+html[data-theme="spiderverse"] [data-locked="true"] .sv-milestone-card {
+  background-color: var(--noir-bg);
+  border-color: var(--noir-border);
+  opacity: 1;
+}
+html[data-theme="spiderverse"] [data-locked="true"] .sv-milestone-code {
+  color: var(--noir-secondary);
+}
+html[data-theme="spiderverse"] [data-locked="true"] .sv-milestone-dot {
+  background-color: var(--noir-elevated);
+  border-color: var(--noir-border);
+  color: var(--noir-muted);
+}
+
+/* BottomSheet & modal borders */
+html[data-theme="spiderverse"] .rounded-t-3xl {
+  border: 1px solid var(--noir-border);
+}
+html[data-theme="spiderverse"] .rounded-t-3xl > .bg-white {
+  background-color: var(--noir-elevated);
+  border-color: var(--noir-border);
+}
+
+/* Restrained Scarlet Noir celebration screen with corner web accent */
+html[data-theme="spiderverse"] .celebration-screen {
+  background-color: var(--noir-bg);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke='%23E06B7D' stroke-opacity='0.06' stroke-width='0.9'%3E%3Cpath d='M220 0L60 160M220 0L12 88M220 0L132 208M220 0L0 20'/%3E%3Cpath d='M188 0Q188 32 220 32M152 0Q154 68 220 68M112 0Q118 106 220 108'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 50% 24%, rgba(190, 48, 72, 0.10), transparent 58%);
+  background-repeat: no-repeat;
+  background-position: right top, center top;
+}
+html[data-theme="spiderverse"] .celebration-hero {
+  border: 1px solid rgba(190, 48, 72, 0.36);
+  background-color: var(--noir-accent-soft);
+}
+html[data-theme="spiderverse"] .celebration-confetti svg:nth-child(3n) {
+  fill: var(--noir-info);
+}
+html[data-theme="spiderverse"] .celebration-confetti svg:nth-child(3n + 1) {
+  fill: var(--noir-accent);
+}
+html[data-theme="spiderverse"] .celebration-confetti svg:nth-child(3n + 2) {
+  fill: var(--noir-success);
+}
+
+/* Brief scarlet pulse for successful review combos (reduced-motion safe) */
+@keyframes noir-combo-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(190, 48, 72, 0.42);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(190, 48, 72, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="spiderverse"] .session-combo {
+    animation: answer-pop 310ms ease-out, noir-combo-pulse 420ms ease-out;
+  }
+  html[data-theme="spiderverse"] .session-progress[data-combo] .session-progress-track {
+    box-shadow: 0 0 8px rgba(190, 48, 72, 0.28);
+  }
+  body, .app-shell, .app-frame, .sv-safe-top-barrier {
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+}
+
+/* Theme preview card styling */
+[data-theme-preview="spiderverse"] {
+  background-color: var(--noir-surface);
+  border-color: var(--noir-border);
+  color: var(--noir-text);
+}
+[data-theme-preview="spiderverse"] .noir-preview-swatch {
+  background-color: var(--noir-accent);
+}
+[data-theme-preview="spiderverse"] .noir-preview-note {
+  color: var(--noir-muted);
+}
+[data-theme-preview="spiderverse"][aria-pressed="true"],
+html[data-theme="spiderverse"] [data-theme-preview][aria-pressed="true"] {
+  outline: 2px solid var(--noir-accent);
+  outline-offset: 2px;
+}
+html[data-theme="spiderverse"] [data-theme-preview="polished"] :is(.text-stone-500, .text-amber-600) {
+  color: #57534e;
+}
+html[data-theme="spiderverse"] [data-theme-preview="dark"] {
+  color: #eef2f8;
+}
