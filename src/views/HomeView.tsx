@@ -202,16 +202,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const gMap = new Map<string, GrammarProgress>(
       (grammarProgress ?? []).map((p) => [p.chapterId, p]),
     );
-    let chainOpen = true;
-    const unlockedChapters = GRAMMAR_CHAPTERS.filter((ch) => {
-      const open = chainOpen;
-      const best = gMap.get(ch.id)?.bestScore ?? 0;
-      chainOpen = chainOpen && best >= 80;
-      return open;
-    });
+    // Free navigation: recommend the first unmastered chapter in curriculum order
     const nextChapter =
-      unlockedChapters.find((ch) => (gMap.get(ch.id)?.bestScore ?? 0) < 80) ??
-      unlockedChapters[0] ??
+      GRAMMAR_CHAPTERS.find((ch) => (gMap.get(ch.id)?.bestScore ?? 0) < 80) ??
       GRAMMAR_CHAPTERS[0];
     const nextMilestone = nextChapter
       ? { code: nextChapter.id, title: nextChapter.title }

@@ -3,13 +3,37 @@ import { TactileButton } from './ui/TactileButton';
 import { InteractiveGrammarPrompt } from './InteractiveGrammarPrompt';
 import { InteractiveSentence } from './InteractiveSentence';
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Flame, RotateCcw, XCircle } from 'lucide-react';
-import type { GrammarChapter, MasteryQuestion } from '../types/grammar';
-import { getLevelStyle } from '../utils/german';
+import { BookOpen, CheckCircle2, Flame, RotateCcw, Volume2, XCircle } from 'lucide-react';
+import type { GrammarChapter, MasteryQuestion, MasteryQuestionType } from '../types/grammar';
+import { getLevelStyle, speakGerman } from '../utils/german';
+import { evaluateGrammarAnswer, type GrammarEvaluationResult } from '../utils/grammarMastery';
 import { InlineRichText } from './MarkdownRenderer';
 import { InlineMistakeNote } from './InlineMistakeNote';
 
 const UMLAUT_BAR = ['ä', 'ö', 'ü', 'ß'] as const;
+
+function questionTypeLabel(t: MasteryQuestionType): string {
+  switch (t) {
+    case 'mcq':
+      return 'Choice';
+    case 'cloze':
+      return 'Fill Blank';
+    case 'word-order':
+      return 'Word Order';
+    case 'error-correction':
+      return 'Fix Mistake';
+    case 'transformation':
+      return 'Transform';
+    case 'case-id':
+      return 'Identify Case';
+    case 'conjugation':
+      return 'Conjugate';
+    case 'translation':
+      return 'Translate';
+    case 'reasoning':
+      return 'Why?';
+  }
+}
 
 export interface GrammarQuestionCardProps {
   chapter: GrammarChapter;
@@ -21,6 +45,7 @@ export interface GrammarQuestionCardProps {
     wrongAnswerLabel: string;
   }) => Promise<number | null | void> | number | null | void;
   onNext?: () => void;
+  onJumpToSection?: (sectionId: string) => void;
   nextLabel?: string;
   feedbackBadgeText?: string;
   showInlineMistakeNote?: boolean;
@@ -30,46 +55,51 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
   chapter,
   question,
   isWeakPriority = false,
-  interactivePrompt = false,
+  interactivePrompt = true,
   onSubmitAnswer,
   onNext,
+  onJumpToSection,
   nextLabel = 'Next Item',
   feedbackBadgeText = 'Saved to Mistake Notebook',
   showInlineMistakeNote = true,
 }) => {
   const [mcqChoice, setMcqChoice] = useState<string | null>(null);
-  const [clozeValue, setClozeValue] = useState('');
+  const [typedValue, setTypedValue] = useState('');
   const [reorderPicked, setReorderPicked] = useState<number[]>([]);
   const submissionStarted = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
+  const [evaluation, setEvaluation] = useState<GrammarEvaluationResult | null>(null);
   const [mistakeId, setMistakeId] = useState<number | null>(null);
-  const clozeInputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const qType = question.type ?? 'mcq';
+  const qType: MasteryQuestionType = question.type ?? 'mcq';
+  const isOptionType = qType === 'mcq' || qType === 'case-id' || qType === 'reasoning';
+  const isInlineClozeType = qType === 'cloze' || qType === 'conjugation';
+  const isFullSentenceType =
+    qType === 'error-correction' || qType === 'transformation' || qType === 'translation';
 
   useEffect(() => {
     setMcqChoice(null);
-    setClozeValue('');
+    setTypedValue('');
     setReorderPicked([]);
     submissionStarted.current = false;
     setSubmitted(false);
-    setIsCorrect(false);
+    setEvaluation(null);
     setMistakeId(null);
   }, [chapter.id, question.id]);
 
-  const insertClozeChar = (ch: string) => {
+  const insertChar = (ch: string) => {
     if (submitted) return;
-    const el = clozeInputRef.current;
+    const el = inputRef.current;
     if (!el) {
-      setClozeValue((prev) => prev + ch);
+      setTypedValue((prev) => prev + ch);
       return;
     }
-    const start = el.selectionStart ?? clozeValue.length;
-    const end = el.selectionEnd ?? clozeValue.length;
-    const next = clozeValue.slice(0, start) + ch + clozeValue.slice(end);
-    setClozeValue(next);
+    const start = el.selectionStart ?? typedValue.length;
+    const end = el.selectionEnd ?? typedValue.length;
+    const next = typedValue.slice(0, start) + ch + typedValue.slice(end);
+    setTypedValue(next);
     window.requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(start + ch.length, start + ch.length);
@@ -78,8 +108,8 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
 
   const canSubmit =
     !submitted &&
-    ((qType === 'mcq' && mcqChoice !== null) ||
-      (qType === 'cloze' && clozeValue.trim().length > 0) ||
+    ((isOptionType && mcqChoice !== null) ||
+      ((isInlineClozeType || isFullSentenceType) && typedValue.trim().length > 0) ||
       (qType === 'word-order' &&
         Boolean(question.words) &&
         reorderPicked.length === question.words!.length));
@@ -88,49 +118,48 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
     if (submissionStarted.current || !canSubmit) return;
     submissionStarted.current = true;
 
-    let right = false;
-    let wrongAnswerLabel = '';
+    const response = isOptionType
+      ? mcqChoice ?? ''
+      : qType === 'word-order'
+        ? reorderPicked.map((i) => question.words?.[i] ?? '')
+        : typedValue;
 
-    if (qType === 'mcq') {
-      right = mcqChoice === question.answer;
-      wrongAnswerLabel = mcqChoice ?? '';
-    } else if (qType === 'cloze') {
-      const cleaned = clozeValue.trim().toLowerCase();
-      const accepted = question.acceptedAnswers ?? [question.answer];
-      right = accepted.some((a) => a.trim().toLowerCase() === cleaned);
-      wrongAnswerLabel = clozeValue.trim() || '(blank)';
-    } else if (qType === 'word-order') {
-      const built = reorderPicked.map((i) => question.words?.[i] ?? '').join(' ');
-      const target = (question.correctOrder ?? []).join(' ');
-      right = built === target;
-      wrongAnswerLabel = built;
-    }
-
+    const evalRes = evaluateGrammarAnswer(question, response);
     setSubmitted(true);
-    setIsCorrect(right);
+    setEvaluation(evalRes);
 
     setSaving(true);
     try {
-      const resId = await onSubmitAnswer({ isCorrect: right, wrongAnswerLabel });
-      if (!right && typeof resId === 'number') setMistakeId(resId);
+      const resId = await onSubmitAnswer({
+        isCorrect: evalRes.isCorrect,
+        wrongAnswerLabel: evalRes.normalizedUserAnswer,
+      });
+      if (!evalRes.isCorrect && typeof resId === 'number') setMistakeId(resId);
     } finally {
       setSaving(false);
     }
   };
 
+  const isCorrect = Boolean(evaluation?.isCorrect);
+
   return (
     <div className="space-y-4">
-      <div className="sv-surface-card rounded-3xl p-5 shadow-xs">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="sv-surface-card rounded-3xl p-4.5 shadow-xs">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
-              Grammar
+            <span className="sv-chapter-badge rounded-md px-2 py-0.5 text-[10px] font-extrabold">
+              {questionTypeLabel(qType)}
             </span>
             <span
               className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase ${getLevelStyle(chapter.level)}`}
             >
               {chapter.id.toUpperCase()} · {chapter.level}
             </span>
+            {question.difficulty === 3 && (
+              <span className="sv-surface-inset rounded-md px-1.5 py-0.5 text-[10px] font-bold sv-text-muted">
+                Challenge
+              </span>
+            )}
             {isWeakPriority && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
                 <Flame className="h-3 w-3" />
@@ -138,17 +167,65 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
               </span>
             )}
           </div>
-          <span className="text-[11px] font-bold sv-text-muted">{question.mistakeType}</span>
+          <span className="text-[10px] font-bold uppercase tracking-wide sv-text-muted">
+            {question.mistakeType}
+          </span>
         </div>
 
-        <p className="mb-1 text-[11px] font-bold sv-text-muted">{chapter.title}</p>
+        <p className="mb-1 text-[11px] font-semibold sv-text-muted">{chapter.title}</p>
+
+        {question.instruction && (
+          <p className="mb-1 text-xs font-extrabold sv-text-accent">
+            <InlineRichText text={question.instruction} />
+          </p>
+        )}
 
         <p className="text-sm font-bold leading-snug sv-text-main">
-          {interactivePrompt ? <InteractiveGrammarPrompt text={question.prompt} /> : <InlineRichText text={question.prompt} />}
+          {interactivePrompt ? (
+            <InteractiveGrammarPrompt text={question.prompt} />
+          ) : (
+            <InlineRichText text={question.prompt} />
+          )}
         </p>
 
-        {qType === 'mcq' && question.options && (
-          <div className="mt-4 space-y-2.5">
+        {/* Source sentence highlight card for case-id, error-correction, transformation */}
+        {question.sourceSentence && (
+          <div className="sv-surface-inset mt-3 flex items-start justify-between gap-2 rounded-2xl p-3">
+            <div className="min-w-0 text-sm font-semibold leading-snug sv-text-main">
+              {question.highlightPhrase &&
+              question.sourceSentence.includes(question.highlightPhrase) ? (
+                (() => {
+                  const [before, ...rest] = question.sourceSentence.split(question.highlightPhrase);
+                  return (
+                    <>
+                      <span>{before}</span>
+                      <span className="sv-token-case mx-0.5 inline-block rounded-md px-1.5 py-0.5 font-extrabold">
+                        {question.highlightPhrase}
+                      </span>
+                      <span>{rest.join(question.highlightPhrase)}</span>
+                    </>
+                  );
+                })()
+              ) : (
+                <InteractiveSentence text={question.sourceSentence} enabled={interactivePrompt} />
+              )}
+            </div>
+            {qType !== 'error-correction' && (
+              <button
+                type="button"
+                onClick={() => void speakGerman(question.sourceSentence!, 0.9)}
+                aria-label="Listen to sentence"
+                className="sv-pill-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-90"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Option-based types: mcq, case-id, reasoning */}
+        {isOptionType && question.options && (
+          <div className="mt-4 space-y-2">
             {question.options.map((opt) => {
               const selected = mcqChoice === opt;
               let stateAttr: 'default' | 'selected' | 'correct' | 'wrong' = 'default';
@@ -165,8 +242,14 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                   disabled={submitted}
                   onClick={() => setMcqChoice(opt)}
                   data-state={stateAttr}
-                  answerOutcome={submitted && mcqChoice === opt ? isCorrect ? 'correct' : 'wrong' : undefined}
-                  className="sv-quiz-opt w-full rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition"
+                  answerOutcome={
+                    submitted && mcqChoice === opt
+                      ? isCorrect
+                        ? 'correct'
+                        : 'wrong'
+                      : undefined
+                  }
+                  className="sv-quiz-opt w-full rounded-2xl px-4 py-3 text-left text-sm font-semibold leading-snug transition"
                 >
                   {opt}
                 </TactileButton>
@@ -175,24 +258,37 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
           </div>
         )}
 
-        {qType === 'cloze' && (
+        {/* Inline Cloze & Conjugation */}
+        {isInlineClozeType && (
           <div className="mt-4 space-y-2.5">
-            <div className="sv-surface-inset rounded-2xl p-4 text-sm leading-relaxed sv-text-main">
+            {(question.infinitive || question.subjectCue) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                {question.infinitive && (
+                  <span className="sv-token-verb rounded-md px-2 py-0.5">{question.infinitive}</span>
+                )}
+                {question.subjectCue && (
+                  <span className="sv-token-subject rounded-md px-2 py-0.5">
+                    Subject: {question.subjectCue}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="sv-surface-inset rounded-2xl p-3.5 text-sm leading-relaxed sv-text-main">
               {question.sentenceBefore && <span>{question.sentenceBefore} </span>}
               <input
-                ref={clozeInputRef}
+                ref={inputRef}
                 type="text"
                 disabled={submitted}
-                value={clozeValue}
-                onChange={(e) => setClozeValue(e.target.value)}
+                value={typedValue}
+                onChange={(e) => setTypedValue(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && canSubmit) void handleCheck();
                 }}
-                placeholder={question.hint ?? 'Answer...'}
+                placeholder={question.hint ?? 'Type answer...'}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="sv-cloze-input my-1 inline-block w-36 rounded-xl px-3 py-1.5 text-center text-sm font-bold focus:outline-none"
+                className="sv-cloze-input my-1 inline-block w-36 max-w-full rounded-xl px-3 py-1.5 text-center text-sm font-bold focus:outline-none"
               />
               {question.sentenceAfter && <span> {question.sentenceAfter}</span>}
             </div>
@@ -203,7 +299,7 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                     key={ch}
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => insertClozeChar(ch)}
+                    onClick={() => insertChar(ch)}
                     className="sv-pill-btn flex h-9 items-center justify-center rounded-xl text-sm font-extrabold active:scale-95"
                   >
                     {ch}
@@ -214,6 +310,47 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
           </div>
         )}
 
+        {/* Full-sentence production: error-correction, transformation, translation */}
+        {isFullSentenceType && (
+          <div className="mt-4 space-y-2.5">
+            <input
+              ref={inputRef}
+              type="text"
+              disabled={submitted}
+              value={typedValue}
+              onChange={(e) => setTypedValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && canSubmit) void handleCheck();
+              }}
+              placeholder={
+                qType === 'translation'
+                  ? 'Type German translation...'
+                  : 'Type the corrected German sentence...'
+              }
+              autoCapitalize="sentences"
+              autoCorrect="off"
+              spellCheck={false}
+              className="sv-cloze-input w-full rounded-2xl px-3.5 py-3 text-sm font-semibold focus:outline-none"
+            />
+            {!submitted && (
+              <div className="grid grid-cols-4 gap-2">
+                {UMLAUT_BAR.map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertChar(ch)}
+                    className="sv-pill-btn flex h-9 items-center justify-center rounded-xl text-sm font-extrabold active:scale-95"
+                  >
+                    {ch}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Word Order */}
         {qType === 'word-order' && question.words && (
           <div className="mt-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -238,21 +375,25 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                 <div className="flex flex-wrap gap-2">
                   {interactivePrompt && submitted ? (
                     <span className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold">
-                      <InteractiveSentence text={reorderPicked.map((idx) => question.words![idx]).join(' ')} />
+                      <InteractiveSentence
+                        text={reorderPicked.map((idx) => question.words![idx]).join(' ')}
+                      />
                     </span>
-                  ) : reorderPicked.map((wIdx, pos) => (
-                    <TactileButton
-                      key={`${wIdx}-${pos}`}
-                      type="button"
-                      disabled={submitted}
-                      onClick={() =>
-                        setReorderPicked((prev) => prev.filter((_, p) => p !== pos))
-                      }
-                      className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold"
-                    >
-                      {question.words![wIdx]}
-                    </TactileButton>
-                  ))}
+                  ) : (
+                    reorderPicked.map((wIdx, pos) => (
+                      <TactileButton
+                        key={`${wIdx}-${pos}`}
+                        type="button"
+                        disabled={submitted}
+                        onClick={() =>
+                          setReorderPicked((prev) => prev.filter((_, p) => p !== pos))
+                        }
+                        className="sv-inline-code rounded-xl px-3 py-1.5 text-sm font-bold"
+                      >
+                        {question.words![wIdx]}
+                      </TactileButton>
+                    ))
+                  )}
                 </div>
               )}
             </div>
@@ -277,14 +418,15 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
           </div>
         )}
 
-        {submitted && (
+        {/* Rich Phase 6 Educational Feedback */}
+        {submitted && evaluation && (
           <div
             data-correct={isCorrect ? 'true' : 'false'}
-            data-answer-motion={qType === 'mcq' ? undefined : isCorrect ? 'correct' : 'wrong'}
-            className="sv-quiz-feedback mt-4 rounded-2xl p-3.5 text-xs leading-relaxed"
+            data-answer-motion={isOptionType ? undefined : isCorrect ? 'correct' : 'wrong'}
+            className="sv-quiz-feedback mt-4 space-y-2 rounded-2xl p-3.5 text-xs leading-relaxed"
           >
-            {qType !== 'mcq' && isCorrect && <AnswerBurst />}
-            <div className="flex items-center justify-between gap-2 font-extrabold">
+            {!isOptionType && isCorrect && <AnswerBurst />}
+            <div className="flex flex-wrap items-center justify-between gap-2 font-extrabold">
               <span className="flex items-center gap-1.5">
                 {isCorrect ? (
                   <>
@@ -304,9 +446,67 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
                 </span>
               )}
             </div>
-            <p className="mt-1.5 opacity-95">
+
+            {question.ruleName && (
+              <span className="inline-block rounded-md border border-current/25 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide opacity-90">
+                Rule: {question.ruleName}
+              </span>
+            )}
+
+            <p className="opacity-95">
               <InlineRichText text={question.explanation} />
             </p>
+
+            {/* Wrong-option specific reason */}
+            {!isCorrect && evaluation.wrongReason && (
+              <p className="rounded-xl bg-black/5 px-2.5 py-1.5 text-[11px] font-semibold">
+                Why not &ldquo;{evaluation.normalizedUserAnswer}&rdquo;: {evaluation.wrongReason}
+              </p>
+            )}
+
+            {/* Sentence validator token diagnostics for typed/word-order answers */}
+            {!isCorrect && evaluation.sentenceFeedback && evaluation.sentenceFeedback.checks.length > 0 && (
+              <ul className="space-y-1 rounded-xl bg-black/5 px-2.5 py-2 text-[11px]">
+                {evaluation.sentenceFeedback.checks.map((chk, idx) => (
+                  <li key={idx}>
+                    <span className="font-extrabold">{chk.label}:</span> {chk.detail}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {/* Optional extra example with audio + tappable lookup */}
+            {question.extraExample && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-black/5 px-2.5 py-2 text-[11px]">
+                <div className="min-w-0">
+                  <p className="font-bold">
+                    <InteractiveSentence text={question.extraExample.de} />
+                  </p>
+                  <p className="opacity-85">{question.extraExample.en}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void speakGerman(question.extraExample!.de, 0.9)}
+                  aria-label="Listen to example"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current/25 active:scale-90"
+                >
+                  <Volume2 className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+
+            {/* Optional jump back to rule section */}
+            {!isCorrect && onJumpToSection && question.sectionId && (
+              <button
+                type="button"
+                onClick={() => onJumpToSection(question.sectionId!)}
+                className="inline-flex items-center gap-1 font-extrabold underline underline-offset-2 opacity-90 active:opacity-70"
+              >
+                <BookOpen className="h-3 w-3" />
+                Review this rule in chapter
+              </button>
+            )}
+
             {!isCorrect && showInlineMistakeNote && mistakeId !== null && (
               <InlineMistakeNote mistakeId={mistakeId} />
             )}

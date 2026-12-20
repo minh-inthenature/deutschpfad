@@ -254,6 +254,11 @@ export interface GrammarProgress {
   intervalDays: number;
   missedQuestionIds: string[];
   lastReadAt: number;
+  bookmarked?: boolean;
+  quickPracticeCompleted?: number;
+  lastSectionId?: string;
+  weakSubtopics?: string[];
+  recentQuestionIds?: string[];
 }
 
 export interface AiFillQuestion {
@@ -1137,10 +1142,92 @@ export async function toggleGrammarChapterStudied(
   });
 }
 
+export async function toggleGrammarBookmark(chapterId: string): Promise<boolean> {
+  const now = Date.now();
+  let nextState = false;
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    if (existing) {
+      nextState = !existing.bookmarked;
+      await db.grammarProgress.update(chapterId, { bookmarked: nextState });
+    } else {
+      nextState = true;
+      await db.grammarProgress.add({
+        chapterId,
+        isStudied: false,
+        bestScore: 0,
+        recentAccuracy: 0,
+        attempts: 0,
+        nextReviewAt: 0,
+        intervalDays: 0,
+        missedQuestionIds: [],
+        lastReadAt: now,
+        bookmarked: true,
+      });
+    }
+  });
+  return nextState;
+}
+
+export async function recordGrammarLastSection(
+  chapterId: string,
+  sectionId: string,
+): Promise<void> {
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    if (existing) {
+      await db.grammarProgress.update(chapterId, { lastSectionId: sectionId });
+    } else {
+      await db.grammarProgress.add({
+        chapterId,
+        isStudied: false,
+        bestScore: 0,
+        recentAccuracy: 0,
+        attempts: 0,
+        nextReviewAt: 0,
+        intervalDays: 0,
+        missedQuestionIds: [],
+        lastReadAt: Date.now(),
+        lastSectionId: sectionId,
+      });
+    }
+  });
+}
+
+export async function recordGrammarQuickPractice(
+  chapterId: string,
+  solvedCount: number,
+): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.grammarProgress, async () => {
+    const existing = await db.grammarProgress.get(chapterId);
+    if (existing) {
+      await db.grammarProgress.update(chapterId, {
+        quickPracticeCompleted: Math.max(existing.quickPracticeCompleted ?? 0, solvedCount),
+        lastReadAt: now,
+      });
+    } else {
+      await db.grammarProgress.add({
+        chapterId,
+        isStudied: false,
+        bestScore: 0,
+        recentAccuracy: 0,
+        attempts: 0,
+        nextReviewAt: 0,
+        intervalDays: 0,
+        missedQuestionIds: [],
+        lastReadAt: now,
+        quickPracticeCompleted: solvedCount,
+      });
+    }
+  });
+}
+
 export async function recordGrammarMasteryResult(
   chapterId: string,
   score: number,
   missedQuestionIds: string[],
+  meta?: { weakSubtopics?: string[]; recentQuestionIds?: string[] },
 ): Promise<void> {
   const now = Date.now();
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1150,6 +1237,15 @@ export async function recordGrammarMasteryResult(
     const prevInterval = existing?.intervalDays ?? 0;
     const nextInterval = computeNextGrammarInterval(prevInterval, passed);
     const nextReviewAt = passed ? now + nextInterval * DAY_MS : now;
+
+    const mergedRecent = meta?.recentQuestionIds
+      ? Array.from(
+          new Set([
+            ...meta.recentQuestionIds,
+            ...(existing?.recentQuestionIds ?? []),
+          ]),
+        ).slice(0, 20)
+      : existing?.recentQuestionIds;
 
     if (existing) {
       await db.grammarProgress.update(chapterId, {
@@ -1161,6 +1257,8 @@ export async function recordGrammarMasteryResult(
         nextReviewAt,
         missedQuestionIds,
         lastReadAt: now,
+        ...(meta?.weakSubtopics !== undefined ? { weakSubtopics: meta.weakSubtopics } : {}),
+        ...(mergedRecent !== undefined ? { recentQuestionIds: mergedRecent } : {}),
       });
     } else {
       await db.grammarProgress.add({
@@ -1173,6 +1271,8 @@ export async function recordGrammarMasteryResult(
         nextReviewAt,
         missedQuestionIds,
         lastReadAt: now,
+        ...(meta?.weakSubtopics !== undefined ? { weakSubtopics: meta.weakSubtopics } : {}),
+        ...(mergedRecent !== undefined ? { recentQuestionIds: mergedRecent } : {}),
       });
     }
   });

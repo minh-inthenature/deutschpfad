@@ -91,7 +91,34 @@ function selectQuestionsForChapter(
   const rot = others.length > 0 ? seed % others.length : 0;
   const rotatedOthers = [...others.slice(rot), ...others.slice(0, rot)];
 
-  return [...missedFirst, ...rotatedOthers].slice(0, count);
+  // Spread across subtopics first so large 30+ question banks give balanced review slices
+  const picked: MasteryQuestion[] = [];
+  const usedIds = new Set<string>();
+  const usedSubtopics = new Set<string>();
+
+  for (const q of missedFirst) {
+    if (picked.length >= count) break;
+    picked.push(q);
+    usedIds.add(q.id);
+    if (q.subtopic) usedSubtopics.add(q.subtopic);
+  }
+
+  for (const q of rotatedOthers) {
+    if (picked.length >= count) break;
+    if (q.subtopic && usedSubtopics.has(q.subtopic)) continue;
+    picked.push(q);
+    usedIds.add(q.id);
+    if (q.subtopic) usedSubtopics.add(q.subtopic);
+  }
+
+  for (const q of rotatedOthers) {
+    if (picked.length >= count) break;
+    if (usedIds.has(q.id)) continue;
+    picked.push(q);
+    usedIds.add(q.id);
+  }
+
+  return picked;
 }
 
 export interface GrammarPoolResult {

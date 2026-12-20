@@ -421,6 +421,42 @@ html[data-theme="spiderverse"] .sv-token-neutral {
   border-color: var(--noir-border);
   color: var(--noir-text);
 }
+html[data-theme="spiderverse"] .sv-token-indirect {
+  background-color: rgba(94, 179, 168, 0.16) !important;
+  border-color: rgba(94, 179, 168, 0.38) !important;
+  border-bottom-color: #79d1c5 !important;
+  color: #a4e5dc !important;
+}
+html[data-theme="spiderverse"] .sv-token-article {
+  background-color: rgba(172, 129, 147, 0.18) !important;
+  border-color: rgba(172, 129, 147, 0.36) !important;
+  border-bottom-color: #c79db0 !important;
+  color: #e3c8d4 !important;
+}
+html[data-theme="spiderverse"] .sv-token-clause {
+  background-color: var(--noir-elevated) !important;
+  border-color: var(--noir-accent) !important;
+  color: var(--noir-text) !important;
+}
+html[data-theme="spiderverse"] .sv-disclosure {
+  background-color: var(--noir-surface);
+  border-color: var(--noir-border);
+}
+html[data-theme="spiderverse"] .sv-status-badge[data-status="mastered"] {
+  background-color: var(--noir-success-soft);
+  color: var(--noir-success-ink);
+  border-color: var(--noir-success);
+}
+html[data-theme="spiderverse"] .sv-status-badge[data-status="practiced"] {
+  background-color: var(--noir-info-soft);
+  color: var(--noir-info);
+  border-color: rgba(141, 169, 202, 0.38);
+}
+html[data-theme="spiderverse"] .sv-status-badge[data-status="studied"] {
+  background-color: var(--noir-warning-soft);
+  color: var(--noir-warning);
+  border-color: rgba(204, 166, 111, 0.38);
+}
 
 /* Interactive quiz / cloze / lesson progress states */
 html[data-theme="spiderverse"] :is(.sv-quiz-opt[data-state="correct"], .sv-quiz-feedback[data-correct="true"],

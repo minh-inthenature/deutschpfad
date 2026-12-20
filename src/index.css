@@ -478,6 +478,112 @@
   border: 1px solid var(--sv-inset-border);
   color: var(--sv-text-main);
 }
+.sv-token-indirect {
+  background-color: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-bottom: 2px dashed #0d9488;
+  color: #0f766e;
+}
+.sv-token-article {
+  background-color: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-bottom: 2px dotted #7c3aed;
+  color: #5b21b6;
+}
+.sv-token-clause {
+  background-color: var(--sv-inset-bg);
+  border: 1.5px solid var(--sv-text-accent);
+  border-left-width: 3px;
+  color: var(--sv-text-main);
+}
+
+/* Non-color-only cues on existing semantic tokens */
+.sv-token-subject {
+  border-bottom: 2px solid #1d4ed8;
+}
+.sv-token-verb {
+  border-bottom: 2px double #b91c1c;
+}
+.sv-token-object {
+  border-bottom: 2px solid #047857;
+}
+.sv-token-prep,
+.sv-token-connector {
+  border-style: dashed;
+}
+.sv-token-ending,
+.sv-token-case {
+  border-bottom: 2px dotted #b45309;
+}
+
+.sv-role-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  padding: 0.1rem 0.28rem;
+  border-radius: 0.25rem;
+  margin-left: 0.22rem;
+  vertical-align: middle;
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+  color: currentColor;
+  white-space: nowrap;
+}
+
+/* Progressive disclosure & chapter jump pills */
+.sv-disclosure {
+  background-color: var(--sv-card-bg);
+  border: 1px solid var(--sv-card-border);
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+.sv-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.sv-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.sv-disclosure-chevron {
+  transition: transform 160ms ease;
+}
+.sv-disclosure[open] .sv-disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.sv-section-pill {
+  background-color: var(--sv-inset-bg);
+  border: 1px solid var(--sv-inset-border);
+  color: var(--sv-text-muted);
+  white-space: nowrap;
+}
+.sv-section-pill[data-active="true"] {
+  background-color: var(--sv-primary-bg);
+  border-color: var(--sv-primary-border);
+  color: var(--sv-primary-text);
+}
+
+.sv-status-badge[data-status="mastered"] {
+  background-color: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+.sv-status-badge[data-status="practiced"] {
+  background-color: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+.sv-status-badge[data-status="studied"] {
+  background-color: #f5f3ff;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+}
+.sv-status-badge[data-status="opened"] {
+  background-color: var(--sv-inset-bg);
+  color: var(--sv-text-muted);
+  border: 1px solid var(--sv-inset-border);
+}
 
 /* Context Fill inline cloze states (zero neon glow) */
 .sv-cloze-blank {

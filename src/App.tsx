@@ -285,7 +285,14 @@ export const App: React.FC = () => {
             setActiveTab('vocab-check');
           }}
         />
-        <ReferenceModal open={referenceOpen} onClose={() => setReferenceOpen(false)} />
+        <ReferenceModal
+          open={referenceOpen}
+          onClose={() => setReferenceOpen(false)}
+          onOpenChapter={(chapterId) => {
+            setReferenceOpen(false);
+            handleOpenMilestone(chapterId);
+          }}
+        />
         <SettingsModal
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}

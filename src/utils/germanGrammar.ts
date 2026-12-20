@@ -20,17 +20,23 @@ const SEPARABLE_PREFIXES = [
 const INSEPARABLE_PREFIXES = ['be', 'emp', 'ent', 'er', 'ge', 'miss', 'ver', 'zer'];
 
 const IRREGULAR_VERB_TO_LEMMA: Record<string, string> = {
-  // sein, haben, werden
+  // sein, haben, werden (incl. Konjunktiv II & passive)
   bin: 'sein', bist: 'sein', ist: 'sein', sind: 'sein', seid: 'sein', war: 'sein', warst: 'sein', waren: 'sein', wart: 'sein', gewesen: 'sein', sei: 'sein',
+  wäre: 'sein', wärst: 'sein', wären: 'sein', wärt: 'sein',
   habe: 'haben', hast: 'haben', hat: 'haben', habt: 'haben', hatte: 'haben', hattest: 'haben', hatten: 'haben', hattet: 'haben', gehabt: 'haben',
-  werde: 'werden', wirst: 'werden', wird: 'werden', werdet: 'werden', wurde: 'werden', wurdest: 'werden', wurden: 'werden', geworden: 'werden',
-  // modals
+  hätte: 'haben', hättest: 'haben', hätten: 'haben', hättet: 'haben',
+  werde: 'werden', wirst: 'werden', wird: 'werden', werdet: 'werden', wurde: 'werden', wurdest: 'werden', wurden: 'werden', geworden: 'werden', worden: 'werden',
+  würde: 'werden', würdest: 'werden', würden: 'werden', würdet: 'werden',
+  // modals (incl. Konjunktiv II)
   kann: 'können', kannst: 'können', könnt: 'können', konnte: 'können', konntest: 'können', konnten: 'können', gekonnt: 'können',
+  könnte: 'können', könntest: 'können', könnten: 'können', könntet: 'können',
   muss: 'müssen', musst: 'müssen', müsst: 'müssen', musste: 'müssen', musstest: 'müssen', mussten: 'müssen', gemusst: 'müssen',
+  müsste: 'müssen', müsstest: 'müssen', müssten: 'müssen', müsstet: 'müssen',
   will: 'wollen', willst: 'wollen', wollt: 'wollen', wollte: 'wollen', wolltest: 'wollen', wollten: 'wollen', gewollt: 'wollen',
   darf: 'dürfen', darfst: 'dürfen', dürft: 'dürfen', durfte: 'dürfen', durftest: 'dürfen', durften: 'dürfen', gedurft: 'dürfen',
+  dürfte: 'dürfen', dürftest: 'dürfen', dürften: 'dürfen', dürftet: 'dürfen',
   soll: 'sollen', sollst: 'sollen', sollt: 'sollen', sollte: 'sollen', solltest: 'sollen', sollten: 'sollen', gesollt: 'sollen',
-  mag: 'mögen', magst: 'mögen', mögt: 'mögen', möchte: 'mögen', möchtest: 'mögen', möchten: 'mögen', mochte: 'mögen', gemocht: 'mögen',
+  mag: 'mögen', magst: 'mögen', mögt: 'mögen', möchte: 'mögen', möchtest: 'mögen', möchten: 'mögen', möchtet: 'mögen', mochte: 'mögen', gemocht: 'mögen',
   // high-frequency strong/irregular verbs
   gehe: 'gehen', gehst: 'gehen', geht: 'gehen', ging: 'gehen', gingst: 'gehen', gingen: 'gehen', gegangen: 'gehen',
   fahre: 'fahren', fährst: 'fahren', fährt: 'fahren', fuhr: 'fahren', fuhrst: 'fahren', fuhren: 'fahren', gefahren: 'fahren',
@@ -104,6 +110,12 @@ const IRREGULAR_VERB_TO_LEMMA: Record<string, string> = {
   beschreibt: 'beschreiben', beschrieb: 'beschreiben', beschrieben: 'beschreiben',
   bäckt: 'backen', backt: 'backen', buk: 'backen', gebacken: 'backen',
   gefällt: 'gefallen', gefiel: 'gefallen',
+  gäbe: 'geben', gäbest: 'geben', gäben: 'geben',
+  käme: 'kommen', kämest: 'kommen', kämen: 'kommen',
+  ginge: 'gehen', gingest: 'gehen',
+  bräuchte: 'brauchen', bräuchtest: 'brauchen', bräuchten: 'brauchen',
+  wüsste: 'wissen', wüsstest: 'wissen', wüssten: 'wissen',
+  ließe: 'lassen', fände: 'finden', nähme: 'nehmen', bliebe: 'bleiben',
 };
 
 const IRREGULAR_ADJ_TO_LEMMA: Record<string, string> = {

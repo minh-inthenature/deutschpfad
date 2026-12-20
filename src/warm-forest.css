@@ -398,6 +398,42 @@ html[data-theme="warm-forest"] .sv-token-neutral {
   border-color: var(--forest-border);
   color: var(--forest-text);
 }
+html[data-theme="warm-forest"] .sv-token-indirect {
+  background-color: rgba(88, 158, 146, 0.16);
+  border-color: rgba(117, 190, 178, 0.38);
+  border-bottom-color: #7bc4b6;
+  color: #9de0d4;
+}
+html[data-theme="warm-forest"] .sv-token-article {
+  background-color: rgba(168, 152, 198, 0.16);
+  border-color: rgba(168, 152, 198, 0.34);
+  border-bottom-color: #b7a6d4;
+  color: #d4c8e8;
+}
+html[data-theme="warm-forest"] .sv-token-clause {
+  background-color: var(--forest-elevated);
+  border-color: var(--forest-accent);
+  color: var(--forest-text);
+}
+html[data-theme="warm-forest"] .sv-disclosure {
+  background-color: var(--forest-surface);
+  border-color: var(--forest-border);
+}
+html[data-theme="warm-forest"] .sv-status-badge[data-status="mastered"] {
+  background-color: var(--forest-soft-success);
+  color: var(--forest-green-ink);
+  border-color: var(--forest-success);
+}
+html[data-theme="warm-forest"] .sv-status-badge[data-status="practiced"] {
+  background-color: rgba(120, 160, 195, 0.16);
+  color: #b9d7f0;
+  border-color: rgba(120, 160, 195, 0.38);
+}
+html[data-theme="warm-forest"] .sv-status-badge[data-status="studied"] {
+  background-color: var(--forest-warning-soft);
+  color: var(--forest-warning);
+  border-color: rgba(207, 160, 98, 0.34);
+}
 html[data-theme="warm-forest"] .sv-count-chip {
   background-color: var(--forest-soft-success);
   border-color: var(--forest-border);

@@ -17,6 +17,7 @@ const UMLAUT_HELPER = ['ä', 'ö', 'ü', 'ß'] as const;
 
 interface GrammarQuickPracticeProps {
   items: QuickPracticeItem[];
+  onSolvedCountChange?: (count: number) => void;
 }
 
 const ClozeDrillCard: React.FC<{
@@ -251,9 +252,10 @@ const WordOrderDrillCard: React.FC<{
 
   const handleCheck = () => {
     if (checked || !allPlaced) return;
-    const right =
-      builtWords.length === item.correctOrder.length &&
-      builtWords.every((w, i) => w === item.correctOrder[i]);
+    const norm = (arr: string[]) =>
+      arr.join(' ').trim().replace(/\s+/g, ' ').replace(/[.,!?;:]+$/g, '').toLowerCase();
+    const valid = [item.correctOrder, ...(item.acceptedOrders ?? [])];
+    const right = valid.some((order) => norm(order) === norm(builtWords));
     setChecked(true);
     setIsRight(right);
     onSolved(right);
@@ -362,7 +364,10 @@ const WordOrderDrillCard: React.FC<{
   );
 };
 
-export const GrammarQuickPractice: React.FC<GrammarQuickPracticeProps> = ({ items }) => {
+export const GrammarQuickPractice: React.FC<GrammarQuickPracticeProps> = ({
+  items,
+  onSolvedCountChange,
+}) => {
   const [solvedIds, setSolvedIds] = useState<Set<string>>(() => new Set());
   const { giveAnswerFeedback, comboCount, bestCombo, correctCount, answerCount } = useAnswerFeedback();
   const [showCelebration, setShowCelebration] = useState(false);
@@ -381,6 +386,7 @@ export const GrammarQuickPractice: React.FC<GrammarQuickPracticeProps> = ({ item
     setSolvedIds((prev) => {
       const next = new Set(prev);
       next.add(id);
+      onSolvedCountChange?.(next.size);
       return next;
     });
   };
