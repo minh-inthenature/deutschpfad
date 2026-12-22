@@ -2,6 +2,8 @@ import { TactileButton } from './ui/TactileButton';
 import { useAnswerFeedback } from '../hooks/useAnswerFeedback';
 import { CelebrationScreen } from './CelebrationScreen';
 import { SessionProgress } from './ui/SessionProgress';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildGrammarBookNoteDraft } from '../utils/notesHelpers';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../context/BackNavigationContext';
@@ -463,6 +465,10 @@ export const GrammarBookReader: React.FC<GrammarBookReaderProps> = ({
                   Read
                 </span>
               )}
+              <SaveToNoteButton
+                draft={buildGrammarBookNoteDraft(subChapter)}
+                size="sm"
+              />
             </div>
           </div>
 

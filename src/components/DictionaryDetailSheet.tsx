@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BottomSheet } from './BottomSheet';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildDictionaryNoteDraft } from '../utils/notesHelpers';
 import {
   X,
   Volume2,
@@ -166,6 +168,10 @@ export const DictionaryDetailSheet: React.FC<DictionaryDetailSheetProps> = ({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              <SaveToNoteButton
+                draft={buildDictionaryNoteDraft(liveEntry)}
+                size="md"
+              />
               <button
                 type="button"
                 onClick={() => void handleToggleFav()}

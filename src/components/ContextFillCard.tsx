@@ -28,6 +28,8 @@ import {
 } from '../utils/german';
 import { EditCardIconButton } from './CardIconButtons';
 import { InlineMistakeNote } from './InlineMistakeNote';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildVocabNoteDraft } from '../utils/notesHelpers';
 
 const UMLAUT_BAR = ['ä', 'ö', 'ü', 'ß'] as const;
 
@@ -196,6 +198,11 @@ export const ContextFillCard: React.FC<ContextFillCardProps> = ({
             <span className={`rounded-lg border px-2 py-0.5 text-[11px] font-extrabold ${posBadgeClass}`}>
               {posLabel}
             </span>
+            <SaveToNoteButton
+              draft={buildVocabNoteDraft(vocab, 'test')}
+              size="sm"
+              stopPropagation
+            />
             {onEditCard && vocab.id && vocab.id > 0 && (
               <EditCardIconButton
                 onClick={(e) => {

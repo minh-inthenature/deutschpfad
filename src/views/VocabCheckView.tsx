@@ -6,6 +6,9 @@ import { SessionProgress } from '../components/ui/SessionProgress';
 import { AnswerBurst } from '../components/ui/AnswerBurst';
 import { InteractiveSentence } from '../components/InteractiveSentence';
 import { GrammarDetailsSection } from '../components/GrammarDetailsSection';
+import { SaveToNoteButton } from '../components/SaveToNoteButton';
+import { useNotebook } from '../context/NotebookContext';
+import { buildVocabNoteDraft } from '../utils/notesHelpers';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -21,6 +24,7 @@ import {
   Headphones,
   Keyboard,
   Layers,
+  NotebookPen,
   Puzzle,
   RotateCcw,
   Sparkles,
@@ -96,6 +100,8 @@ interface VocabCheckViewProps {
   onOpenMistakes: () => void;
   initialLevel?: CefrLevel | null;
   onClearInitialLevel?: () => void;
+  initialArena?: 'satzbau' | null;
+  onClearInitialArena?: () => void;
   onGoToGrammar?: () => void;
 }
 
@@ -208,9 +214,12 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
   onOpenMistakes,
   initialLevel,
   onClearInitialLevel,
+  initialArena,
+  onClearInitialArena,
   onGoToGrammar,
 }) => {
   const studyTabActive = useBackNavigationScope();
+  const { openQuickNote } = useNotebook();
   const { giveAnswerFeedback, resetAnswerFeedback, comboCount, bestCombo, correctCount, answerCount } = useAnswerFeedback();
   const [showCelebration, setShowCelebration] = useState(false);
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
@@ -252,6 +261,23 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
     done: number;
     combo: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!initialArena) return;
+    setArenaMode(initialArena);
+    setCefrMenuOpen(false);
+    setTrainerProgress(null);
+    resetAnswerFeedback();
+    setShowCelebration(false);
+    setRound(null);
+    setIndex(0);
+    setSessionReviews(0);
+    setSessionCorrect(0);
+    setLastAgainMistake(null);
+    setBatchTimestamp(Date.now());
+    grammarChapterTrackerRef.current.clear();
+    onClearInitialArena?.();
+  }, [initialArena, onClearInitialArena, resetAnswerFeedback]);
 
   // Per-chapter Grammar SRS tracker inside unified Test Arena
   const grammarChapterTrackerRef = useRef<
@@ -1289,6 +1315,15 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
         </button>
 
         <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-extrabold sv-text-muted">
+          <button
+            type="button"
+            onClick={() => void openQuickNote()}
+            aria-label="Quick note"
+            title="Quick note"
+            className="sv-pill-btn flex h-7 w-7 items-center justify-center rounded-full active:scale-90"
+          >
+            <NotebookPen className="h-3.5 w-3.5" />
+          </button>
           {isCoreArena(arenaMode) ? (
             currentEntry ? (
               <>
@@ -1556,6 +1591,11 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
                       });
                   }}
                 />
+                <SaveToNoteButton
+                  draft={buildVocabNoteDraft(currentCard, 'test')}
+                  size="md"
+                  stopPropagation
+                />
                 <EditCardIconButton
                   onClick={(e) => {
                     e.stopPropagation();
@@ -1761,16 +1801,23 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
               >
                 {currentCard.level} · {currentCard.topic}
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german))
-                }
-                aria-label="Pronounce noun"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-900 active:scale-90"
-              >
-                <Volume2 className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <SaveToNoteButton
+                  draft={buildVocabNoteDraft(currentCard, 'test')}
+                  size="md"
+                  stopPropagation
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void speakGerman(formatWordWithArticle(currentCard.article, currentCard.german))
+                  }
+                  aria-label="Pronounce noun"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-900 active:scale-90"
+                >
+                  <Volume2 className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="my-7">
@@ -1868,13 +1915,20 @@ export const VocabCheckView: React.FC<VocabCheckViewProps> = ({
               >
                 {currentCard.level} · {currentCard.topic}
               </span>
-              {currentCard.article !== 'none' && (
-                <span
-                  className={`rounded-lg border px-2.5 py-0.5 text-xs font-extrabold ${getArticleStyle(currentCard.article).solid}`}
-                >
-                  {currentCard.article}
-                </span>
-              )}
+              <div className="flex items-center gap-1.5">
+                {currentCard.article !== 'none' && (
+                  <span
+                    className={`rounded-lg border px-2.5 py-0.5 text-xs font-extrabold ${getArticleStyle(currentCard.article).solid}`}
+                  >
+                    {currentCard.article}
+                  </span>
+                )}
+                <SaveToNoteButton
+                  draft={buildVocabNoteDraft(currentCard, 'test')}
+                  size="sm"
+                  stopPropagation
+                />
+              </div>
             </div>
 
             <div className="my-4 text-center">

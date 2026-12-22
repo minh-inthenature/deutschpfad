@@ -50,7 +50,15 @@ type DictFilter = 'all' | 'noun' | 'verb' | 'adjective' | 'custom' | 'favorites'
 
 const UMLAUT_BAR = ['ä', 'ö', 'ü', 'ß'] as const;
 
-export const DictionaryView: React.FC = () => {
+interface DictionaryViewProps {
+  initialQuery?: string | null;
+  onClearInitialQuery?: () => void;
+}
+
+export const DictionaryView: React.FC<DictionaryViewProps> = ({
+  initialQuery,
+  onClearInitialQuery,
+}) => {
   const cachedEntries = useLiveQuery(
     () => db.dictionaryCache.orderBy('cachedAt').reverse().toArray(),
     [],
@@ -65,6 +73,13 @@ export const DictionaryView: React.FC = () => {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (initialQuery === undefined || initialQuery === null) return;
+    setQuery(initialQuery);
+    setFilter('all');
+    onClearInitialQuery?.();
+  }, [initialQuery, onClearInitialQuery]);
   const [filter, setFilter] = useState<DictFilter>('all');
   const [selectedEntry, setSelectedEntry] = useState<DictionaryEntry | null>(null);
   const [editingVocabCard, setEditingVocabCard] = useState<VocabItem | null>(null);

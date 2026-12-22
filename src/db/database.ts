@@ -26,6 +26,57 @@ export type MistakeType =
   | 'Grammar';
 export type MistakeStatus = 'active' | 'resolved';
 
+export type NoteKind = 'saved' | 'personal';
+export type NoteSourceType =
+  | 'vocab'
+  | 'dictionary'
+  | 'grammar'
+  | 'satzbau'
+  | 'test'
+  | 'mistake'
+  | 'personal';
+
+export interface NoteSourceContext {
+  german?: string;
+  article?: GermanArticle;
+  translation?: string;
+  exampleDe?: string;
+  exampleEn?: string;
+  grammarRule?: string;
+  explanation?: string;
+  level?: string;
+  topic?: string;
+  wrongAnswer?: string;
+  correctAnswer?: string;
+}
+
+export interface NoteSourceRef {
+  kind: 'vocab' | 'dictionary' | 'grammar' | 'satzbau' | 'mistake';
+  vocabId?: number;
+  german?: string;
+  chapterId?: string;
+  drillId?: string;
+  mistakeId?: number;
+  label: string;
+}
+
+export interface NoteItem {
+  id?: number;
+  kind: NoteKind;
+  title: string;
+  content: string;
+  tags: string[];
+  pinned: boolean;
+  sourceType: NoteSourceType;
+  sourceLabel?: string;
+  topic?: string;
+  dedupeKey?: string;
+  context?: NoteSourceContext;
+  sourceRef?: NoteSourceRef;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface VerbConjugation {
   ich: string;
   du: string;
@@ -315,6 +366,7 @@ export class DeutschPfadDB extends Dexie {
   aiQuestionPacks!: EntityTable<AiQuestionPack, 'id'>;
   lookupCache!: EntityTable<CachedWordLookup, 'cacheKey'>;
   reviewLogs!: EntityTable<ReviewLogEntry, 'id'>;
+  notes!: EntityTable<NoteItem, 'id'>;
 
   constructor() {
     super('DeutschPfadDB');
@@ -477,6 +529,68 @@ export class DeutschPfadDB extends Dexie {
       lookupCache: '&cacheKey, lemma, cachedAt',
       reviewLogs: '++id, date, vocabId, rating, level, reviewedAt',
     });
+
+    this.version(13)
+      .stores({
+        vocab: '++id, german, level, topic, partOfSpeech, status, nextReviewAt, isLeech',
+        milestones: '++id, &code, level, orderIndex, isUnlocked, completed',
+        studyLogs: '&date',
+        mistakeLogs: '++id, vocabId, mistakeType, status, updatedAt',
+        dictionary: '++id, german, partOfSpeech, level, isFavorite, *searchAliases',
+        dictionaryCache: '++id, german, partOfSpeech, level, isFavorite, cachedAt, *searchAliases',
+        recentLookups: '++id, &dictId, lookedUpAt',
+        listeningLessons: '++id, &cacheKey, level, createdAt',
+        grammarBookProgress: '&subChapterId, chapterId, isRead, lastOpenedAt',
+        grammarProgress: '&chapterId, isStudied, bestScore, nextReviewAt, lastReadAt',
+        aiQuestionPacks: '++id, sourceType, level, createdAt',
+        lookupCache: '&cacheKey, lemma, cachedAt',
+        reviewLogs: '++id, date, vocabId, rating, level, reviewedAt',
+        notes: '++id, kind, sourceType, dedupeKey, pinned, updatedAt, createdAt, *tags',
+      })
+      .upgrade(async (tx) => {
+        const mistakeTable = tx.table('mistakeLogs');
+        const notesTable = tx.table('notes');
+        const mistakes = (await mistakeTable.toArray()) as MistakeLog[];
+        const now = Date.now();
+        const toAdd: NoteItem[] = [];
+        for (const m of mistakes) {
+          const trimmed = m.userNote?.trim();
+          if (!trimmed || m.id === undefined) continue;
+          const dedupeKey = `mistake:${m.id}`;
+          const existing = await notesTable.where('dedupeKey').equals(dedupeKey).first();
+          if (existing) continue;
+          toAdd.push({
+            kind: 'saved',
+            title: m.itemTitle,
+            content: trimmed,
+            tags: [m.mistakeType.toLowerCase(), 'mistake'],
+            pinned: false,
+            sourceType: 'mistake',
+            sourceLabel: `Mistake · ${m.mistakeType}`,
+            topic: m.mistakeType,
+            dedupeKey,
+            context: {
+              german: m.correctAnswer,
+              wrongAnswer: m.lastWrongAnswer,
+              correctAnswer: m.correctAnswer,
+              explanation: m.explanation,
+              grammarRule: m.chapterRef || m.chapterId,
+            },
+            sourceRef: {
+              kind: 'mistake',
+              mistakeId: m.id,
+              vocabId: m.vocabId ?? undefined,
+              chapterId: m.chapterId,
+              label: 'Mistake Notebook',
+            },
+            createdAt: m.updatedAt || now,
+            updatedAt: m.updatedAt || now,
+          });
+        }
+        if (toAdd.length > 0) {
+          await notesTable.bulkAdd(toAdd);
+        }
+      });
   }
 }
 
@@ -745,9 +859,50 @@ export async function recordMistakeCorrect(input: {
 }
 
 export async function updateMistakeNote(id: number, userNote: string): Promise<void> {
-  await db.mistakeLogs.update(id, {
-    userNote: userNote.trim(),
-    updatedAt: Date.now(),
+  const trimmed = userNote.trim();
+  const now = Date.now();
+  await db.transaction('rw', [db.mistakeLogs, db.notes], async () => {
+    const mistake = await db.mistakeLogs.get(id);
+    await db.mistakeLogs.update(id, {
+      userNote: trimmed,
+      updatedAt: now,
+    });
+    const dedupeKey = `mistake:${id}`;
+    const existingNote = await db.notes.where('dedupeKey').equals(dedupeKey).first();
+    if (existingNote?.id !== undefined) {
+      await db.notes.update(existingNote.id, {
+        content: trimmed,
+        updatedAt: now,
+      });
+    } else if (trimmed.length > 0 && mistake) {
+      await db.notes.add({
+        kind: 'saved',
+        title: mistake.itemTitle,
+        content: trimmed,
+        tags: [mistake.mistakeType.toLowerCase(), 'mistake'],
+        pinned: false,
+        sourceType: 'mistake',
+        sourceLabel: `Mistake · ${mistake.mistakeType}`,
+        topic: mistake.mistakeType,
+        dedupeKey,
+        context: {
+          german: mistake.correctAnswer,
+          wrongAnswer: mistake.lastWrongAnswer,
+          correctAnswer: mistake.correctAnswer,
+          explanation: mistake.explanation,
+          grammarRule: mistake.chapterRef || mistake.chapterId,
+        },
+        sourceRef: {
+          kind: 'mistake',
+          mistakeId: mistake.id,
+          vocabId: mistake.vocabId ?? undefined,
+          chapterId: mistake.chapterId,
+          label: 'Mistake Notebook',
+        },
+        createdAt: mistake.updatedAt || now,
+        updatedAt: now,
+      });
+    }
   });
 }
 

@@ -9,6 +9,8 @@ import { getLevelStyle, speakGerman } from '../utils/german';
 import { evaluateGrammarAnswer, type GrammarEvaluationResult } from '../utils/grammarMastery';
 import { InlineRichText } from './MarkdownRenderer';
 import { InlineMistakeNote } from './InlineMistakeNote';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildGrammarQuestionNoteDraft } from '../utils/notesHelpers';
 
 const UMLAUT_BAR = ['ä', 'ö', 'ü', 'ß'] as const;
 
@@ -167,9 +169,15 @@ export const GrammarQuestionCard: React.FC<GrammarQuestionCardProps> = ({
               </span>
             )}
           </div>
-          <span className="text-[10px] font-bold uppercase tracking-wide sv-text-muted">
-            {question.mistakeType}
-          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wide sv-text-muted">
+              {question.mistakeType}
+            </span>
+            <SaveToNoteButton
+              draft={buildGrammarQuestionNoteDraft(chapter, question)}
+              size="sm"
+            />
+          </div>
         </div>
 
         <p className="mb-1 text-[11px] font-semibold sv-text-muted">{chapter.title}</p>

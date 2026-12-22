@@ -271,8 +271,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      const notesCount = payload.notes?.length ?? 0;
       setBackupStatus(
-        `Exported ${payload.customWords.length} custom words & study progress.`,
+        notesCount > 0
+          ? `Exported ${payload.customWords.length} custom words, study progress & ${notesCount} note${notesCount === 1 ? '' : 's'}.`
+          : `Exported ${payload.customWords.length} custom words & study progress.`,
       );
     } catch {
       setBackupStatus('Failed to export JSON backup.');
@@ -287,7 +290,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const res = await importCustomWordsBackup(text);
       setCustomCount(getStoredCustomWords().length);
       setBackupStatus(
-        `Imported ${res.importedWords} new words & restored ${res.restoredProgress} progress entries.`,
+        res.importedNotes > 0
+          ? `Imported ${res.importedWords} new words, ${res.restoredProgress} progress entries & ${res.importedNotes} note${res.importedNotes === 1 ? '' : 's'}.`
+          : `Imported ${res.importedWords} new words & restored ${res.restoredProgress} progress entries.`,
       );
     } catch (err) {
       setBackupStatus(err instanceof Error ? err.message : 'Invalid backup file.');

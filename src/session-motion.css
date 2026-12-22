@@ -266,3 +266,71 @@
 @keyframes streak-counter-out {
   to { transform: rotateX(85deg); opacity: 0; }
 }
+
+/* ==================== SATZBAU SORTABLE TILE ASSEMBLY ==================== */
+.satzbau-tile {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.satzbau-ghost-inner {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .satzbau-ghost-inner {
+    animation: satzbau-ghost-lift 110ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .satzbau-placeholder {
+    animation: satzbau-slot-in 130ms ease-out both;
+  }
+
+  .satzbau-tile-pop {
+    animation: satzbau-tile-pop 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .satzbau-ghost-inner {
+    transform: translateY(var(--ghost-lift-y, 0px));
+    animation: none;
+  }
+
+  .satzbau-placeholder,
+  .satzbau-tile-pop {
+    animation: none;
+  }
+}
+
+@keyframes satzbau-ghost-lift {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(var(--ghost-lift-y, 0px)) scale(1.06);
+  }
+}
+
+@keyframes satzbau-slot-in {
+  from {
+    opacity: 0.4;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes satzbau-tile-pop {
+  from {
+    opacity: 0.7;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}

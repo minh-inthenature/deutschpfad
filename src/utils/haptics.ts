@@ -34,3 +34,15 @@ export function hapticCelebration(): Promise<void> {
     if (canVibrate()) await Haptics.notification({ type: NotificationType.Success });
   });
 }
+
+export function hapticSelectionStart(): Promise<void> {
+  return vibrate(() => Haptics.selectionStart());
+}
+
+export function hapticSelectionChanged(): Promise<void> {
+  return vibrate(() => Haptics.selectionChanged());
+}
+
+export function hapticSelectionEnd(): Promise<void> {
+  return vibrate(() => Haptics.selectionEnd());
+}

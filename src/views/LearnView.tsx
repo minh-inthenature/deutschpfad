@@ -30,6 +30,10 @@ import {
 import { AiWordPackModal } from '../components/AiWordPackModal';
 import { BatchSpeedMatch } from '../components/BatchSpeedMatch';
 import { GrammarDetailsSection } from '../components/GrammarDetailsSection';
+import { SaveToNoteButton } from '../components/SaveToNoteButton';
+import { useNotebook } from '../context/NotebookContext';
+import { buildVocabNoteDraft } from '../utils/notesHelpers';
+import { NotebookPen } from 'lucide-react';
 import { InteractiveSentence } from '../components/InteractiveSentence';
 import { AiEnrichIconButton } from '../components/CardIconButtons';
 import { deleteCustomWord } from '../services/customWords';
@@ -50,6 +54,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
   onClearInitialLevel,
 }) => {
   const studyTabActive = useBackNavigationScope();
+  const { openQuickNote } = useNotebook();
   const allVocab = useLiveQuery(() => db.vocab.toArray(), []);
   const allVocabRef = useRef<VocabItem[]>([]);
   if (allVocab) {
@@ -371,14 +376,25 @@ export const LearnView: React.FC<LearnViewProps> = ({
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          {aiAvailable && (
-            <AiEnrichIconButton
-              state="idle"
-              onClick={() => setAiPackModalOpen(true)}
-              ariaLabel="Add AI Words"
-              title="Add AI Words"
-            />
-          )}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void openQuickNote()}
+              aria-label="Quick note"
+              title="Quick note"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 shadow-2xs transition hover:bg-stone-50 active:scale-90"
+            >
+              <NotebookPen className="h-4 w-4" />
+            </button>
+            {aiAvailable && (
+              <AiEnrichIconButton
+                state="idle"
+                onClick={() => setAiPackModalOpen(true)}
+                ariaLabel="Add AI Words"
+                title="Add AI Words"
+              />
+            )}
+          </div>
           <div className="flex items-center gap-1 text-[10px] font-extrabold">
             <span className="grammar-gender grammar-der rounded bg-blue-700 px-1.5 py-0.5 text-white">der</span>
             <span className="grammar-gender grammar-die rounded bg-red-700 px-1.5 py-0.5 text-white">die</span>
@@ -662,16 +678,23 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  pronounce(formatWordWithArticle(currentCard.article, currentCard.german))
-                }
-                aria-label="Listen to pronunciation"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-900 shadow-2xs transition active:scale-90"
-              >
-                <Volume2 className="h-5 w-5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <SaveToNoteButton
+                  draft={buildVocabNoteDraft(currentCard, 'vocab')}
+                  size="md"
+                  stopPropagation
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    pronounce(formatWordWithArticle(currentCard.article, currentCard.german))
+                  }
+                  aria-label="Listen to pronunciation"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-900 shadow-2xs transition active:scale-90"
+                >
+                  <Volume2 className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {/* Word & Meaning */}

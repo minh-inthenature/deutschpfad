@@ -4,6 +4,8 @@ import { CelebrationScreen } from './CelebrationScreen';
 import { SessionProgress } from './ui/SessionProgress';
 import { InteractiveSentence } from './InteractiveSentence';
 import { GrammarQuestionCard } from './GrammarQuestionCard';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildGrammarChapterNoteDraft } from '../utils/notesHelpers';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackHandler } from '../context/BackNavigationContext';
@@ -606,14 +608,20 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                 <span className="mr-1.5 uppercase sv-text-accent">{chapter.id}</span>
                 {chapter.title}
               </p>
-              <button
-                type="button"
-                onClick={() => void toggleGrammarBookmark(chapter.id)}
-                aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark chapter'}
-                className="sv-pill-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-90"
-              >
-                <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current sv-text-accent' : ''}`} />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <SaveToNoteButton
+                  draft={buildGrammarChapterNoteDraft(chapter)}
+                  size="sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => void toggleGrammarBookmark(chapter.id)}
+                  aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark chapter'}
+                  className="sv-pill-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-90"
+                >
+                  <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current sv-text-accent' : ''}`} />
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -640,6 +648,10 @@ export const GrammarLessonModal: React.FC<GrammarLessonModalProps> = ({
                       {statusMeta.label}
                     </span>
                   )}
+                  <SaveToNoteButton
+                    draft={buildGrammarChapterNoteDraft(chapter)}
+                    size="sm"
+                  />
                   <button
                     type="button"
                     onClick={() => void toggleGrammarBookmark(chapter.id)}

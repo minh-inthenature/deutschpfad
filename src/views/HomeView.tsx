@@ -12,6 +12,7 @@ import {
   Sparkles,
   Zap,
   Settings,
+  NotebookPen,
 } from 'lucide-react';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { StreakModal } from '../components/StreakModal';
@@ -45,6 +46,7 @@ interface HomeViewProps {
   onOpenSettings: () => void;
   onOpenLevelModal: (level: CefrLevel) => void;
   onOpenAnalytics: () => void;
+  onOpenNotebook: () => void;
   activeMistakesCount: number;
 }
 
@@ -90,6 +92,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenSettings,
   onOpenLevelModal,
   onOpenAnalytics,
+  onOpenNotebook,
   activeMistakesCount,
 }) => {
   const vocab = useLiveQuery(() => db.vocab.toArray(), []);
@@ -289,8 +292,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div className="space-y-4 px-4 pt-4 pb-6">
       {/* Warm Editorial Header */}
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
           <img
             src={import.meta.env.BASE_URL + 'favicon.png'}
             alt=""
@@ -298,17 +301,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
             height={36}
             className="size-9 shrink-0 rounded-xl"
           />
-          <div>
+          <div className="min-w-0">
             <h1 className="font-editorial text-xl font-bold tracking-tight text-slate-950 leading-none">
               Deus
             </h1>
-            <p className="mt-1 text-[11px] font-medium text-stone-500">
+            <p className="mt-1 truncate text-[11px] font-medium text-stone-500">
               Daily German · A0 to B1
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <TactileButton
             type="button"
             onClick={() => setStreakOpen(true)}
@@ -316,17 +319,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
             aria-haspopup="dialog"
             aria-expanded={streakOpen}
             data-active={streak.activeToday}
-            className="streak-pill inline-flex h-11 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold tabular-nums"
+            className="streak-pill inline-flex h-10 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold tabular-nums"
           >
             <Flame className="size-4" aria-hidden="true" />
             {streak.current}d
           </TactileButton>
+          <button
+            type="button"
+            onClick={onOpenNotebook}
+            aria-label="Open Notebook"
+            title="Notebook"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 shadow-2xs transition hover:bg-stone-50 active:scale-95"
+          >
+            <NotebookPen className="h-4 w-4" />
+          </button>
           <ThemeToggleButton />
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 shadow-2xs transition hover:bg-stone-50 active:scale-95"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white text-slate-700 shadow-2xs transition hover:bg-stone-50 active:scale-95"
           >
             <Settings className="h-4 w-4" />
           </button>

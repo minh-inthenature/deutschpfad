@@ -6,6 +6,8 @@ import { AnswerBurst } from './ui/AnswerBurst';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BottomSheet } from './BottomSheet';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildMistakeNoteDraft } from '../utils/notesHelpers';
 import {
   X,
   AlertCircle,
@@ -509,14 +511,20 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => void speakGerman(m.correctAnswer)}
-                          aria-label="Pronounce correct answer"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-700 active:scale-90"
-                        >
-                          <Volume2 className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <SaveToNoteButton
+                            draft={buildMistakeNoteDraft(m, linkedVocab)}
+                            size="sm"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void speakGerman(m.correctAnswer)}
+                            aria-label="Pronounce correct answer"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-slate-700 active:scale-90"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Last Wrong vs Correct */}

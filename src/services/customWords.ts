@@ -2,6 +2,7 @@ import {
   db,
   type CefrLevel,
   type GermanArticle,
+  type NoteItem,
   type PartOfSpeech,
   type VocabItem,
   type VocabStatus,
@@ -286,11 +287,15 @@ export interface CustomDeckBackupPayload {
     intervalDays: number;
     nextReviewAt: number;
   }>;
+  notes?: NoteItem[];
 }
 
 export async function exportCustomWordsBackup(): Promise<CustomDeckBackupPayload> {
   const customWords = getStoredCustomWords();
-  const allVocab = await db.vocab.toArray();
+  const [allVocab, notes] = await Promise.all([
+    db.vocab.toArray(),
+    db.notes.toArray(),
+  ]);
 
   const studyProgress = allVocab
     .filter((v) => v.status !== 'new' || v.isCustom)
@@ -308,12 +313,13 @@ export async function exportCustomWordsBackup(): Promise<CustomDeckBackupPayload
     exportedAt: new Date().toISOString(),
     customWords,
     studyProgress,
+    notes,
   };
 }
 
 export async function importCustomWordsBackup(
   rawJson: string,
-): Promise<{ importedWords: number; restoredProgress: number }> {
+): Promise<{ importedWords: number; restoredProgress: number; importedNotes: number }> {
   const parsed = JSON.parse(rawJson) as unknown;
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Invalid JSON backup file.');
@@ -322,6 +328,7 @@ export async function importCustomWordsBackup(
   const obj = parsed as Partial<CustomDeckBackupPayload>;
   const wordsToImport = Array.isArray(obj.customWords) ? obj.customWords : [];
   const progressList = Array.isArray(obj.studyProgress) ? obj.studyProgress : [];
+  const notesToImport = Array.isArray(obj.notes) ? obj.notes : [];
 
   const { added } = await addCustomWords(wordsToImport);
 
@@ -349,9 +356,47 @@ export async function importCustomWordsBackup(
     }
   }
 
+  let importedNotes = 0;
+  if (notesToImport.length > 0) {
+    await db.transaction('rw', db.notes, async () => {
+      const existing = await db.notes.toArray();
+      const dedupeKeys = new Set(
+        existing.map((n) => n.dedupeKey).filter((k): k is string => Boolean(k)),
+      );
+      const signatureKeys = new Set(
+        existing.map((n) => `${n.kind}|${n.title}|${n.content}|${n.createdAt}`),
+      );
+      const batch: NoteItem[] = [];
+      for (const raw of notesToImport) {
+        if (!raw || typeof raw !== 'object') continue;
+        if (raw.kind !== 'saved' && raw.kind !== 'personal') continue;
+        if (raw.dedupeKey && dedupeKeys.has(raw.dedupeKey)) continue;
+        const sig = `${raw.kind}|${raw.title ?? ''}|${raw.content ?? ''}|${raw.createdAt ?? 0}`;
+        if (signatureKeys.has(sig)) continue;
+        const { id: _ignoreId, ...rest } = raw;
+        if (rest.dedupeKey) dedupeKeys.add(rest.dedupeKey);
+        signatureKeys.add(sig);
+        batch.push({
+          ...rest,
+          title: typeof rest.title === 'string' ? rest.title : '',
+          content: typeof rest.content === 'string' ? rest.content : '',
+          tags: Array.isArray(rest.tags) ? rest.tags.filter((t): t is string => typeof t === 'string') : [],
+          pinned: Boolean(rest.pinned),
+          createdAt: typeof rest.createdAt === 'number' ? rest.createdAt : Date.now(),
+          updatedAt: typeof rest.updatedAt === 'number' ? rest.updatedAt : Date.now(),
+        });
+      }
+      if (batch.length > 0) {
+        await db.notes.bulkAdd(batch);
+        importedNotes = batch.length;
+      }
+    });
+  }
+
   return {
     importedWords: added.length,
     restoredProgress,
+    importedNotes,
   };
 }
 

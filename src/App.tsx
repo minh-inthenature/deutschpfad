@@ -5,18 +5,21 @@ import { db, ensureTodayMasterySnapshot } from './db/database';
 import { seedDatabaseIfNeeded } from './db/seed';
 import { BottomNav, type TabId } from './components/BottomNav';
 import { BackNavigationProvider, BackNavigationScope } from './context/BackNavigationContext';
+import { NotebookProvider } from './context/NotebookContext';
 import { ReferenceModal } from './components/ReferenceModal';
 import { MistakeNotebookModal } from './components/MistakeNotebookModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SpiderVerseToast } from './components/SpiderVerseToast';
 import { LearnedWordsModal } from './components/LearnedWordsModal';
-import type { CefrLevel, VocabItem } from './db/database';
+import type { CefrLevel, NoteSourceRef, VocabItem } from './db/database';
 import { HomeView } from './views/HomeView';
 import { LearningAnalyticsView } from './views/LearningAnalyticsView';
+import { NotebookView } from './views/NotebookView';
 import { LearnView } from './views/LearnView';
 import { VocabCheckView } from './views/VocabCheckView';
 import { MilestonesView } from './views/MilestonesView';
 import { DictionaryView } from './views/DictionaryView';
+import { ensureMistakeNotesMigrated } from './services/notesService';
 import { countDueGrammarReviewItems } from './utils/grammarReview';
 import { hapticTap } from './utils/haptics';
 import {
@@ -25,14 +28,14 @@ import {
   scheduleDailyReminder,
 } from './services/notificationService';
 
-type SecondaryScreen = 'analytics';
+type SecondaryScreen = 'analytics' | 'notebook';
 
 export const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setCurrentTab] = useState<TabId>('home');
   const [secondaryScreen, setSecondaryScreen] = useState<SecondaryScreen | null>(null);
-  const isAnalyticsScreen = secondaryScreen === 'analytics';
+  const isSecondaryScreen = secondaryScreen !== null;
   const [visitedStudyTabs, setVisitedStudyTabs] = useState<Set<TabId>>(() => new Set());
   const currentTabRef = useRef<TabId>('home');
   const studyScroll = useRef<Partial<Record<TabId, number>>>({});
@@ -64,6 +67,8 @@ export const App: React.FC = () => {
   const [learnedModalLevel, setLearnedModalLevel] = useState<CefrLevel | null>(null);
   const [pendingLearnLevel, setPendingLearnLevel] = useState<CefrLevel | null>(null);
   const [pendingTestLevel, setPendingTestLevel] = useState<CefrLevel | null>(null);
+  const [pendingDictionaryQuery, setPendingDictionaryQuery] = useState<string | null>(null);
+  const [pendingTestArena, setPendingTestArena] = useState<'satzbau' | null>(null);
 
   useEffect(() => {
     seedDatabaseIfNeeded()
@@ -100,6 +105,7 @@ export const App: React.FC = () => {
     }
 
     void ensureTodayMasterySnapshot().catch(() => {});
+    void ensureMistakeNotesMigrated().catch(() => {});
 
     return () => {
       cleanup?.();
@@ -137,7 +143,7 @@ export const App: React.FC = () => {
   }, [activeTab]);
 
   useLayoutEffect(() => {
-    if (secondaryScreen === 'analytics') {
+    if (secondaryScreen !== null) {
       window.scrollTo(0, 0);
       return;
     }
@@ -161,10 +167,52 @@ export const App: React.FC = () => {
     void hapticTap();
   }, []);
 
-  const handleCloseAnalytics = useCallback(() => {
+  const handleCloseSecondary = useCallback(() => {
     restoreHomeScrollRef.current = true;
     setSecondaryScreen(null);
   }, []);
+
+  const handleOpenNotebook = useCallback(() => {
+    homeScrollYRef.current = window.scrollY;
+    restoreHomeScrollRef.current = false;
+    setSecondaryScreen('notebook');
+    void hapticTap();
+  }, []);
+
+  const handleJumpToNoteSource = useCallback(
+    (ref: NoteSourceRef) => {
+      restoreHomeScrollRef.current = false;
+      setSecondaryScreen(null);
+      if (ref.kind !== 'mistake') {
+        setMistakesOpen(false);
+        setMistakesAutoDrill(false);
+      }
+      if (ref.kind === 'vocab') {
+        if (ref.vocabId !== undefined) {
+          setFocusLearnWordId(ref.vocabId);
+          setActiveTab('learn');
+        } else if (ref.german) {
+          setPendingDictionaryQuery(ref.german);
+          setActiveTab('dictionary');
+        }
+      } else if (ref.kind === 'dictionary') {
+        if (ref.german) setPendingDictionaryQuery(ref.german);
+        setActiveTab('dictionary');
+      } else if (ref.kind === 'grammar') {
+        if (ref.chapterId) {
+          setPendingMilestoneCode(ref.chapterId);
+          setActiveTab('milestones');
+        }
+      } else if (ref.kind === 'satzbau') {
+        setPendingTestArena('satzbau');
+        setActiveTab('vocab-check');
+      } else if (ref.kind === 'mistake') {
+        setMistakesAutoDrill(false);
+        setMistakesOpen(true);
+      }
+    },
+    [setActiveTab],
+  );
 
   const handleOpenMilestone = useCallback((code: string) => {
     setPendingMilestoneCode(code);
@@ -208,8 +256,12 @@ export const App: React.FC = () => {
 
   return (
     <BackNavigationProvider activeTab={activeTab} onGoHome={() => setActiveTab('home')}>
-      <div hidden={isAnalyticsScreen} className="app-shell min-h-dvh w-full bg-[#f1efe9]">
-      <BackNavigationScope active={!isAnalyticsScreen}>
+      <NotebookProvider
+        onOpenNotebook={handleOpenNotebook}
+        onJumpToSource={handleJumpToNoteSource}
+      >
+      <div hidden={isSecondaryScreen} className="app-shell min-h-dvh w-full bg-[#f1efe9]">
+      <BackNavigationScope active={!isSecondaryScreen}>
       {/* Opaque top safe-area barrier so scrolled/shifted content never bleeds under status bar */}
       <div
         aria-hidden="true"
@@ -227,6 +279,7 @@ export const App: React.FC = () => {
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenLevelModal={(lvl) => setLearnedModalLevel(lvl)}
                 onOpenAnalytics={handleOpenAnalytics}
+                onOpenNotebook={handleOpenNotebook}
                 activeMistakesCount={activeMistakesCount}
               />
             )}
@@ -237,7 +290,12 @@ export const App: React.FC = () => {
                 onOpenReference={handleOpenReference}
               />
             )}
-            {activeTab === 'dictionary' && <DictionaryView />}
+            {activeTab === 'dictionary' && (
+              <DictionaryView
+                initialQuery={pendingDictionaryQuery}
+                onClearInitialQuery={() => setPendingDictionaryQuery(null)}
+              />
+            )}
           </div>
           {visitedStudyTabs.has('learn') && (
             <div hidden={activeTab !== 'learn'} className={activeTab === 'learn' ? 'tab-view-enter' : undefined}>
@@ -259,6 +317,8 @@ export const App: React.FC = () => {
                   onOpenMistakes={() => handleOpenMistakes(activeMistakesCount > 0)}
                   initialLevel={pendingTestLevel}
                   onClearInitialLevel={() => setPendingTestLevel(null)}
+                  initialArena={pendingTestArena}
+                  onClearInitialArena={() => setPendingTestArena(null)}
                   onGoToGrammar={() => setActiveTab('milestones')}
                 />
               </BackNavigationScope>
@@ -321,9 +381,13 @@ export const App: React.FC = () => {
       </div>
       </BackNavigationScope>
     </div>
-    {isAnalyticsScreen && (
-      <LearningAnalyticsView onClose={handleCloseAnalytics} />
+    {secondaryScreen === 'analytics' && (
+      <LearningAnalyticsView onClose={handleCloseSecondary} />
     )}
+    {secondaryScreen === 'notebook' && (
+      <NotebookView onClose={handleCloseSecondary} />
+    )}
+      </NotebookProvider>
     </BackNavigationProvider>
   );
 };

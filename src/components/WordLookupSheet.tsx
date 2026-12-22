@@ -6,6 +6,8 @@ import { lookupTestWord } from '../services/testWordLookup';
 import { formatWordWithArticle, getLevelStyle, speakGerman } from '../utils/german';
 import { BottomSheet } from './BottomSheet';
 import { GrammarDetailsSection } from './GrammarDetailsSection';
+import { SaveToNoteButton } from './SaveToNoteButton';
+import { buildWordLookupNoteDraft } from '../utils/notesHelpers';
 
 const defaultPack = 'Saved from Test';
 const createPack = 'create:';
@@ -178,6 +180,23 @@ export function WordLookupSheet({ word, sentence, onClose }: WordLookupSheetProp
                 </p>
               )}
             </div>
+            {(entry || translation) && (
+              <SaveToNoteButton
+                size="md"
+                draft={buildWordLookupNoteDraft({
+                  word,
+                  lemma: lemma || word,
+                  article: article ?? 'none',
+                  meaning: meaningEn || '',
+                  meaningVi: meaningVi || undefined,
+                  exampleDe: entry?.exampleDe || sentence || undefined,
+                  exampleEn: entry?.exampleEn || translation?.sentenceEn || undefined,
+                  grammarNote: entry?.grammarNote || translation?.pluralOrNote || undefined,
+                  level: entry?.level ?? translation?.cefr,
+                  vocabId: entry?.id,
+                })}
+              />
+            )}
             <button
               type="button"
               aria-label={`Pronounce ${lemma || word}`}
